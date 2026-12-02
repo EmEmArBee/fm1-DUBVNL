@@ -1,0 +1,137 @@
+# Builds the DUB/VNL firmware (.fwsc, installable on an FM-1) on GitHub's machines, which can reach JieLi's
+# toolchain server. Also builds the host simulator and runs the DUB/VNL and basic scenarios.
+# Result: Actions tab > the run > "Artifacts" > dub-vnl-firmware.
+# A new number in the file VERSION (e.g. 1.0.0) makes the GitHub release "DUB/VNL X.Y.Z", tag vX.Y.Z, with
+# dub-vnl-X.Y.Z.fwsc (a release build, identity FM-1_95 + XXYYZZ). A tag vX.Y.Z pushed does too.
+# Each push to main raises the patch number of VERSION by one (a commit by github-actions, which does not run this again).
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: dub-vnl-build-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # Automatically increment patch version on main
+      - name: Auto-increment version
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -e
+          V=$(tr -d ' \n' < VERSION)
+
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid VERSION format: $V"
+            exit 1
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$V"
+          PATCH=$((PATCH + 1))
+          NEW="$MAJOR.$MINOR.$PATCH"
+
+          echo "$NEW" > VERSION
+
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add VERSION
+          git commit -m "Bump version to $NEW"
+          git push origin HEAD:main
+
+          echo "::notice title=Version::DUB/VNL $NEW"
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libtinfo5 libncurses5 xz-utils libraqm0
+          pip install -q Pillow fonttools
+
+      - name: Host simulator and scenarios
+        run: |
+          set -e
+          ./build.sh --host
+          mkdir -p app/build/scenarios
+          app/build/host/dub-vnl_host tests/scenarios/dub.vnl app/build/scenarios
+          app/build/host/dub-vnl_host tests/scenarios/basic.vnl app/build/scenarios
+
+      - name: JieLi toolchain
+        run: base/tools/get_toolchain.sh "$HOME/.jieli"
+
+      - name: AC79 SDK (the three files the package needs)
+        run: |
+          set -x
+          SDK="$HOME/.jieli/ac79-sdk"
+          TAG=AC79NN_SDK_V1.2.1_2023-12-13
+
+          if [ -x base/bsp/tools/get_sdk.sh ] && base/bsp/tools/get_sdk.sh "$SDK"; then exit 0; fi
+          rm -rf "$SDK"
+
+          if git clone --depth 1 --branch "$TAG" --filter=blob:none --sparse https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$SDK" \
+             && git -C "$SDK" sparse-checkout set cpu/wl82/tools; then :; else
+            rm -rf "$SDK"
+            git clone --depth 1 --branch "$TAG" https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$SDK"
+          fi
+
+          cd "$SDK"
+          echo "4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4  cpu/wl82/tools/uboot.boot" | sha256sum -c -
+          echo "276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b  cpu/wl82/tools/cfg_tool.bin" | sha256sum -c -
+          echo "41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d  cpu/wl82/tools/cfg/eq_cfg_hw.bin" | sha256sum -c -
+
+      - name: Firmware (dev build)
+        run: |
+          export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/.jieli/ac79-sdk"
+          set -o pipefail
+
+          if ! ./build.sh 2>&1 | tee build.log; then
+            grep -nE "error|Error|ERROR|undefined|overflow|exceed|check|fail" build.log | head -60 > errs.txt || true
+            echo "::error title=build (errors)::$(sed 's/%/%25/g' errs.txt | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=build (tail)::$(tail -40 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+
+          echo "::notice title=build (summary)::$(tail -30 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+
+      - name: Release build and GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="$(tr -d ' \n' < VERSION)"
+
+          case "$GITHUB_REF" in
+            refs/tags/v*) V="${GITHUB_REF#refs/tags/v}" ;;
+          esac
+
+          export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/.jieli/ac79-sdk"
+          ./build.sh --release "$V"
+
+          if ! gh release view "v$V" >/dev/null 2>&1; then
+            gh release create "v$V" "app/build/dub-vnl-$V.fwsc" \
+              --title "DUB/VNL $V" \
+              --target "$GITHUB_SHA" \
+              --notes "DUB/VNL by DRAG0N $V (a fork of VNL-1 by pianomansam, with the FX section of GIO-1 and a DUB delay and reverb): the VNL-1 lo-fi groovebox with drop-in effects on the keys (FX), a tape-feedback DUB delay on G# and a DUB reverb on A#. Install the .fwsc with the FM-1 Firmware Hub or the web installer (Chrome or Edge, the FM-1 connected by USB). The sample bank stays as it is."
+            echo "::notice title=release::DUB/VNL $V released"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dub-vnl-firmware
+          path: |
+            app/build/*.fwsc
+            app/build/*.bin
+            app/build/scenarios/*.png
+          if-no-files-found: warn
