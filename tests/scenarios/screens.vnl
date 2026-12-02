@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The device's screens (app/ui: the workbench's screens, generated): boot shows the main screen stopped, the song ready
 # (its key line); PLAY; ALGO to Comp, EDIT opens it and the reader says so; the G key mutes the bass, its light dark;
-# HOME; SEL, ARP, FX and GLO open Sections, the Parts roll, the Mixer and Settings, and each goes back.
+# HOME; SEL, ARP, ENV and GLO open Sections, the Parts roll, the Mixer and Settings, and each goes back.
 listen
 # past the boot splash (1.3 s)
 wait 1400
@@ -59,11 +59,11 @@ wait 50
 said PARTS
 shot parts.png
 tap ARP
-tap FX
+tap ENV
 wait 50
 said MIXER
 shot mixer.png
-tap FX
+tap ENV
 tap GLO
 wait 50
 said SETTINGS

@@ -17,6 +17,11 @@ static int boundary(int bar) { return (bar / 4 + 1) * 4; }   /* the next 4-bar b
 static const ui_list_t *list(int i) { return &UI_LISTS[i]; }
 static int list_at(int l, int i) { return UI_LIST_DATA[UI_LISTS[l].at + i]; }
 
+#ifdef DUB_VNL   /* DUB/VNL's panel (dubui.c, in the same unity build): each takes a control and returns 1, or leaves it */
+static int dubui_press(ui_nav_t *n, int control, int detents);
+static int dubui_key(ui_nav_t *n, int key, int down, uint32_t ms);
+static int dubui_button(ui_nav_t *n, int button, int down, uint32_t ms);
+#endif
 static void copy(char *d, const char *s, int max)        /* bounded, NUL ended */
 {
     int i;
@@ -488,6 +493,9 @@ static void act(ui_nav_t *n, int ai, int detents)
 void ui_press(ui_nav_t *n, int control, int detents)
 {
     if (control < 0 || control >= UI_N_CONTROLS) return;
+#ifdef DUB_VNL
+    if (dubui_press(n, control, detents)) return;
+#endif
     act(n, ui_control(nav_screen(n), control), detents);
 }
 
@@ -523,11 +531,17 @@ static void hold(ui_nav_t *n, int slot, int control, int down, uint32_t ms)
 
 void ui_key(ui_nav_t *n, int key, int down, uint32_t ms)
 {
+#ifdef DUB_VNL
+    if (dubui_key(n, key, down, ms)) return;
+#endif
     if (key >= 0 && key < UI_KEYS) hold(n, key, UI_CTL_KEY(key), down, ms);
 }
 
 void ui_button(ui_nav_t *n, int button, int down, uint32_t ms)
 {
+#ifdef DUB_VNL
+    if (dubui_button(n, button, down, ms)) return;
+#endif
     if (button >= 0 && button < UI_BUTTONS) hold(n, UI_KEYS + button, UI_CTL_BUTTON(button), down, ms);
 }
 

@@ -468,7 +468,7 @@ export default {
         { y: 196, h: 44, draw: [
           { rect: [8, 0, 224, 1], color: "LINE" },
           { text: "ALGO PICK   K1 LEVEL   K2 MUTE   K3 SOLO", font: "T", x: 8, y: 8, color: "DIM" },
-          { text: "FX BACK   ARP PARTS   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
+          { text: "ENV BACK  ARP PARTS   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
         ] },
       ],
       controls: {
@@ -504,7 +504,7 @@ export default {
         { y: 196, h: 44, draw: [
           { rect: [8, 0, 224, 1], color: "LINE" },
           { text: "K1-K4 LEVEL   SELECT PAD/TXTR   KEY MUTE/SOLO", font: "T", x: 8, y: 8, color: "DIM" },
-          { text: "FX BACK   ARP PARTS   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
+          { text: "ENV BACK  ARP PARTS   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
         ] },
       ],
       // K1-K4 a part's level each (this page's: the tags under the faders say which); SELECT or ALGO the other page;
@@ -539,7 +539,7 @@ export default {
         { y: 196, h: 44, draw: [
           { rect: [8, 0, 224, 1], color: "LINE" },
           { text: "K1-K4 LEVEL   SELECT DRUMS-LEAD   KEY MUTE/SOLO", font: "T", x: 8, y: 8, color: "DIM" },
-          { text: "FX BACK   ARP PARTS   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
+          { text: "ENV BACK  ARP PARTS   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
         ] },
       ],
       // K1-K4 a part's level each (this page's: the tags under the faders say which); SELECT or ALGO the other page;

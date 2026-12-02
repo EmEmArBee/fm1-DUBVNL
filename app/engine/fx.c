@@ -39,6 +39,7 @@
 #include "library.h"
 #include "fx.h"
 #include "rings_fx.h"
+#include "dubfx.h"
 #include "prof.h"
 
 /* our plate and chorus, kept on the host for comparison (fx_rings) */
@@ -608,11 +609,12 @@ static inline float clip(float y)
     return y < 0.0f ? -x : x;
 }
 
+static uint8_t dub_bed;                   /* DUB/VNL: the noise key's mute (fx_dub_noise) */
 static void g_set(void)
 {
     g_plate = (uint8_t)(gd_plate | ab_plate);
-    if (g_bed != (gd_bed | ab_bed)) {
-        g_bed = (uint8_t)(gd_bed | ab_bed);
+    if (g_bed != (gd_bed | ab_bed | dub_bed)) {
+        g_bed = (uint8_t)(gd_bed | ab_bed | dub_bed);
         fx_bed_level(bg_u);
     }
 }
@@ -620,6 +622,11 @@ void fx_guard(int plate_off, int bed_off)
 {
     gd_plate = (uint8_t)(plate_off != 0);
     gd_bed = (uint8_t)(bed_off != 0);
+    g_set();
+}
+void fx_dub_noise(int mute)
+{
+    dub_bed = (uint8_t)(mute != 0);
     g_set();
 }
 void fx_ab(int plate_off, int bed_off)
@@ -934,7 +941,20 @@ static inline float rd(const float *b, uint32_t mask, uint32_t w, float d)
    dusted music. The state in locals. */
 static void wet_run(float *l, float *r, const float *s2, const float *c2, const float *d2, uint32_t n)
 {
+    dubfx_wet_t dbx;   /* DUB/VNL: the panel's delay, reverb and effects; all identity when nothing is engaged */
+    float dlpk, dfbk, dtt, dsm, rsm, ksd, ksr;
     uint32_t i, ph = w_ph, cw = ch_w, dw = dl_w, t = 0;
+    dubfx_wet(&dbx);
+    dlpk = dbx.dl_lpk > 0.0f ? dbx.dl_lpk : DL_LPK;
+    dfbk = dbx.dl_fb >= 0.0f ? dbx.dl_fb : DL_FB;
+    dtt = dbx.dl_time_s > 0.0f ? dbx.dl_time_s * DR - DL_LAT
+          : dbx.dl_time_mul == 1.0f ? dl_tt : (dl_tt + DL_LAT) * dbx.dl_time_mul - DL_LAT;
+    dtt = fm_clampf(dtt, 2.0f, (float)DL_N - 8.0f);
+    dsm = dbx.dl_send_mul;
+    rsm = dbx.rv_send_mul;
+    ksd = dbx.dl_send;
+    ksr = dbx.rv_send;
+    rfx_reverb_set(dbx.rv_krt, dbx.rv_klp, dbx.rv_out, dbx.rv_in);
     float acc = pl_acc, ac = w_ac, ad = w_ad, pk = 0.0f;
     float wl0 = pl_wl0, wl1 = pl_wl1, wr0 = pl_wr0, wr1 = pl_wr1, ml = w_ml, sl = w_sl, lk = p_lpw, g = dg;
     float el0 = w_el0, el1 = w_el1, er0 = w_er0, er1 = w_er1;
@@ -959,12 +979,14 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
     int wet = chorus || delay || ml != 0.0f || sl != 0.0f || el1 != 0.0f || er1 != 0.0f || el0 != 0.0f || er0 != 0.0f;
     for (i = 0; i < n; i++) {
         float ol, or_, f, x;
+        acc += ksr * l[i];   /* DUB/VNL: the master mix into the reverb and the delay (0 unless engaged) */
+        ad += ksd * l[i];
         if (++ph == 12u)
             ph = 0;
         if (!(ph & 1u)) { /* a pair complete: its sums in */
-            acc += s2[t];
+            acc += rsm * s2[t];
             ac += c2[t];
-            ad += d2[t];
+            ad += dsm * d2[t];
             t++;
         }
         if (!(ph & 3u)) { /* the plate's step */
@@ -1016,10 +1038,15 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
                 if (delay) { /* the tape delay: read (with wow), the loop's one-pole, write the send and the feedback */
                     ws += (FM_TWO_PI * DL_HZ / DR) * wc;
                     wc -= (FM_TWO_PI * DL_HZ / DR) * ws;
-                    dt += (dl_tt - dt) * DL_GLIDE;
-                    y = fm_flush(y + DL_LPK * (rd(dl_buf, DL_N - 1u, dw, dt + DL_WOW * ws) - y));
+                    dt += (dtt - dt) * DL_GLIDE;
+                    y = fm_flush(y + dlpk * (rd(dl_buf, DL_N - 1u, dw, dt + DL_WOW * ws) - y));
                     dw = (dw + 1u) & (DL_N - 1u);
-                    x = fm_flush((open * (1.0f / 6.0f)) * ad + DL_FB * y);
+                    x = (open * (1.0f / 6.0f)) * ad + dfbk * y;
+                    if (dfbk > 0.85f) {   /* DUB/VNL: feedback past 85 % saturates, so it can sing without blowing up */
+                        x = fm_clampf(x, -1.5f, 1.5f);
+                        x = x - 0.1481f * x * x * x;
+                    }
+                    x = fm_flush(x);
                     dl_buf[dw] = x;
                     dpk = fm_maxf(fm_fabsf(x), dpk * kp);
                 }
@@ -1053,9 +1080,9 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
         r[i] = x + or_;
     }
     if (ph & 1u) { /* a pair left open: its part so far carried */
-        acc += s2[t];
+        acc += rsm * s2[t];
         ac += c2[t];
-        ad += d2[t];
+        ad += dsm * d2[t];
     }
     w_ph = (uint8_t)ph;
     pl_wl0 = wl0;

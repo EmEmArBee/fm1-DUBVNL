@@ -11,7 +11,7 @@ set -eu
 cd "$(dirname "$0")/.."
 PY=.venv/bin/python
 STOCK=${FM1_STOCK:-ref/fm1_open/sdk/firmware/FM-1_015.fwsc}
-VNL=app/build/vnl-1.fwsc
+VNL=app/build/dub-vnl.fwsc
 SONGS=backups/songs-$(date +%Y%m%d-%H%M%S).json
 
 for f in "$STOCK" "$VNL"; do [ -f "$f" ] || { echo "missing: $f" >&2; exit 2; }; done

@@ -1,5 +1,17 @@
 # Changelog
 
+## DUB/VNL 1.0.0
+
+A fork with an FX section after GIO-1, a DUB delay and a DUB reverb (DUB-VNL.md). Identity `FM-1_95`.
+
+- ENV opens the Mixer (it was FX's). FX is the FX mode: twelve drop-in effects on the keys from E, held (Throw, Time,
+  Swell, Reverb, Wash, Freeze, LowPass, HighPass, Sweep, Phaser, Gate, Drop); LowPass, HighPass and Sweep can be aimed at one
+  part with a mixer key.
+- G# and A# switch a DUB delay and a DUB reverb on and off from any screen; K1-K4 steer them (time, feedback, tone, send;
+  decay, damping, send, level).
+- D mutes the noise (the bed).
+- With nothing held and both DUBs off, the audio is bit for bit VNL-1's.
+
 ## 0.9.2 (2026-11-14)
 
 - **Subtler stutters:** the whole-mix stutter now has four figures in two kinds. About once a song a simple one ends

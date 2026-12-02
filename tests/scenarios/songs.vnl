@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # VNL-1 plays two whole generated songs with their 2-4 s silent gaps, from one PLAY (the end of a song moves on). Writes songs.wav (listen to it).
-#   app/build/host/vnl-1_host tests/scenarios/songs.vnl app/build/scenarios
+#   app/build/host/dub-vnl_host tests/scenarios/songs.vnl app/build/scenarios
 #   VNL_SCORE=app/build/scenarios/songs ... writes songs.log, songs-N.mid, songs-N.musicxml (tests/run_tests.sh does):
 #   the log's times are times in songs.wav, which records from boot
 wav songs.wav

@@ -13,6 +13,9 @@ void rfx_reverb_clear(void);
 void rfx_chorus_clear(void);
 /* Both LFOs of each restarted, their memory kept (a ringing tail rings on). */
 void rfx_lfo_restart(void);
+/* DUB/VNL: the reverb's time (default 0.485), damping (0.788), return level (a factor of the default) and input gain
+   (a factor: 0 feeds it nothing, a freeze). Any time; the defaults give the original reverb exactly. */
+void rfx_reverb_set(float krt, float klp, float out_mul, float in_mul);
 /* One step of the reverb at the plate's rate (11.025 kHz) on the mono send x: its two loops' outputs, left and
    right. */
 void rfx_reverb(float x, float *l, float *r);

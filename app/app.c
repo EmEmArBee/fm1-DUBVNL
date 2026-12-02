@@ -36,6 +36,7 @@
 #include "patterns_gen.h"
 #include "voices.h"
 #include "sthold.h"
+#include "dubfx.h"
 #include "fx.h"
 #include "samples.h"
 #include "wb_drums.h"
@@ -47,6 +48,7 @@
    has it either way (uiscreen: workbench/tools/parity.mjs) */
 #if VNL_UI_RUNTIME || defined(PLAT_HOST)
 #define UI_RT 1
+#define DUB_VNL 1               /* DUB/VNL: nav.c's hooks into ui/dubui.c */
 #undef UA_JUMP                  /* felucca-bsp's usb.c, earlier in the unity, has a macro of that name; ours: an enum */
 #include "values.h"
 #include "ui/choices_gen.c"
@@ -58,6 +60,8 @@
 #include "render.h"
 #include "ui/font_mark.h"                /* the splash's wordmark face (FONT_MARK: workbench/tools/export_font.py) */
 #include "ui/render.c"
+static int dubui_active(void);            /* DUB/VNL (ui/dubui.c, below) */
+static void dubui_draw(const ui_nav_t *n);
 #else
 #define UI_RT 0
 #endif
@@ -141,7 +145,8 @@ static lk_box_t mb_lk = {-1, 0, 0, {0}, {0}, {0}, {0}};
 /* C_ROW a row's request (the UI runtime's: song_request_row), C_JUMP a section jump, C_MUTE / C_SOLO / C_LEVEL the
    listening and the mixer (the voices' state the render reads: set here, between blocks), C_STUT G5 down (1) or up (0):
    the held stutter */
-enum { C_PLAY, C_REQ, C_STOP, C_NEW, C_ROW, C_JUMP, C_MUTE, C_SOLO, C_LEVEL, C_AB, C_STUT };
+enum { C_PLAY, C_REQ, C_STOP, C_NEW, C_ROW, C_JUMP, C_MUTE, C_SOLO, C_LEVEL, C_AB, C_STUT, C_DUB };   /* C_DUB (DUB/VNL): a 0 the
+   mutes again (Drop), a 1 the noise key's mute (b 1 on, 0 off) */
 #define QN 32u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -302,7 +307,7 @@ static uint32_t kit_wait;                /* samples the song has held them */
 #define HOLD_BUSES (1u << V_KICK | 1u << V_BASS | 1u << V_LEAD | 1u << V_PAD)
 static uint8_t kit_hold;
 static unsigned mute_user;               /* the listener's mutes (C_MUTE) */
-static void mutes_apply(void) { vx_mute(mute_user | (kit_hold ? HOLD_BUSES : 0u)); }
+static void mutes_apply(void) { vx_mute(mute_user | (kit_hold ? HOLD_BUSES : 0u) | dubfx_drop_mask()); }
 #endif
 
 /* the drum lanes: the shipped kit's (song.kit_preset), or none (the song's own kit); a modeled machine's whose voices
@@ -852,6 +857,7 @@ static void step(void)
         llp = song_lead_lp_at(&song, bar, st);   /* the lead loop's filter, for the 16th just played */
         vx_set_filter(PM_LEAD, lp[PM_LEAD] < llp ? llp : lp[PM_LEAD]);   /* before its events */
         stutter_hold_step(bar, st);       /* G5 held: before the song's own, which wait while it holds */
+        dubfx_step(song_step_samples(&song), st);   /* DUB/VNL: the gate's step */
         vx_stutter_fig(song.lead.loop.sbar == bar + 1 ? song.lead.loop.sfig : 0, st,   /* the song's stutter */
                        song_step_samples(&song));
         vx_set_pad_level(song_pad_level(&song));   /* the pad layer's fade over a section line */
@@ -969,6 +975,11 @@ static void command(uint32_t c)
     } else if (op == C_MUTE) {
         mute_user = (unsigned)b;
         mutes_apply();
+    } else if (op == C_DUB) {            /* DUB/VNL: Drop held or let go; the noise key */
+        if (a == 1)
+            fx_dub_noise(b);
+        else
+            mutes_apply();
     } else if (op == C_SOLO) {
         vx_solo(b);
     } else if (op == C_LEVEL) {
@@ -2590,6 +2601,15 @@ static void ui_host_draw(void)
     int id, bi, cover = 0;
     ui_bag_t b;
     ui_host_snap();
+    if (dubui_active()) {                /* DUB/VNL: the FX screen over whatever was shown */
+        if (last != -2) {
+            lcd_fill(0, 0, 240, 240, C_BLACK);
+            ui_draw_all();
+            last = -2;
+        }
+        dubui_draw(&ui_hnav);
+        return;
+    }
     id = ui_shown_id();
     for (bi = 0; bi < UI_SCREENS[id].n_bands; bi++) cover += UI_BANDS[UI_SCREENS[id].bands + bi].h;
     if (id != last) {                    /* another screen: what its bands leave uncovered, cleared (none: every row is
@@ -2693,6 +2713,8 @@ static void m_readout(void)
 #endif
 }
 
+#include "ui/dubui.c"                /* DUB/VNL: the FX mode, the DUB delay and reverb keys, the FX screen */
+
 /* the controls to the navigator: a button's press, an encoder's detents, a key down or up; the lights */
 static void ui_host_input(uint32_t btn)
 {
@@ -2738,6 +2760,11 @@ static void ui_host_input(uint32_t btn)
     ui.redraw = 1;                       /* (the simulator: every frame) */
 #endif
     on = ui_key_lights(&ui_hnav, &ui_hsnap, &blink);
+    {                                    /* DUB/VNL's lights */
+        uint32_t dbtn = 0;
+        dubui_lights(&on, &blink, &dbtn, ui_shown_id() == US_SECTIONS);
+        btn |= dbtn;
+    }
     plat_glow(1);
     plat_leds(btn | (ui.shown.playing ? 1u << B_PLAY : 0u), on | ((now / 250u) & 1u ? blink : 0u));
 }
@@ -3261,6 +3288,7 @@ void app_ui_init(void)
 {
     ui.redraw = 1;
 #if VNL_UI_RUNTIME
+    dubfx_init();                        /* DUB/VNL */
     ui_nav_init(&ui_hnav);               /* the home (the runtime's): now playing, until set_load reads Settings' */
     ui_hnav.eng = &UI_HENG;
     set_load();
@@ -3366,7 +3394,7 @@ void app_frame(void)
                                             fade's step: the text alone */
         uint8_t was = ui_hnav.spin, was_fade = ui_hnav.fade, was_on = splash_on;
         spin_tick(now);
-        if ((ui_hnav.fade != was_fade || splash_on != was_on) && !ui.redraw && !rm.on && ui_host >= 0) {
+        if ((ui_hnav.fade != was_fade || splash_on != was_on) && !ui.redraw && !rm.on && ui_host >= 0 && !dubui_active()) {
             uint32_t m_t0 = M_T(), m_r0 = pf_render_us(), dt;
             ui_host_text();
             dt = M_DT(m_t0);
@@ -3374,7 +3402,7 @@ void app_frame(void)
                 m_fade_max = dt;
             m_ui_us += M_OWN(m_t0, m_r0);
         }
-        if (ui_hnav.spin != was && !ui.redraw && !rm.on && ui_host >= 0) {
+        if (ui_hnav.spin != was && !ui.redraw && !rm.on && ui_host >= 0 && !dubui_active()) {
             uint32_t m_t0 = M_T(), m_r0 = pf_render_us(), dt;
             ui_record_turn(&UI_SCREENS[ui_shown_id()], ui_hnav.spin);
             dt = M_DT(m_t0);

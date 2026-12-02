@@ -64,6 +64,8 @@ static const int RV_LEN[RV_NL] = {34, 49, 73, 121, 501, 618, 1034, 580, 505, 145
 #define RV_KRT 0.485f
 #define RV_GAIN 4.0f
 #define RV_OUT 0.1375f
+/* DUB/VNL: the time, damping, return and input made settable (rfx_reverb_set; the defaults are the numbers above) */
+static float rv_krt = RV_KRT, rv_klp = RV_KLP, rv_out = RV_OUT, rv_in = 1.0f;
 static int16_t rv_buf[RV_N] RFX_POOL;
 static uint32_t rv_base[RV_NL], rv_w;
 static float rv_lp1, rv_lp2, l1s, l1c = 1.0f, l2s, l2c = 1.0f;
@@ -109,6 +111,14 @@ void rfx_reverb_clear(void)
     l1c = l2c = 1.0f;
 }
 
+void rfx_reverb_set(float krt, float klp, float out_mul, float in_mul)
+{
+    rv_krt = krt;
+    rv_klp = klp;
+    rv_out = RV_OUT * out_mul;
+    rv_in = in_mul;
+}
+
 void rfx_reverb(float x, float *l, float *r)
 {
     float acc, apout, u1, u2;
@@ -126,26 +136,26 @@ void rfx_reverb(float x, float *l, float *r)
     }
     u1 = 0.5f + 0.5f * l1c;
     u2 = 0.5f + 0.5f * l2c;
-    acc = x * RV_GAIN; /* diffused through four allpasses */
+    acc = x * (RV_GAIN * rv_in); /* diffused through four allpasses */
     acc = rv_ap(AP1, acc, RV_KAP);
     acc = rv_ap(AP2, acc, RV_KAP);
     acc = rv_ap(AP3, acc, RV_KAP);
     acc = rv_ap(AP4, acc, RV_KAP);
     apout = acc;
     /* loop 1: del2 back in, damped, two allpasses, into del1; its output the left */
-    acc = apout + RV_KRT * rv_interp(DEL2, RV_DEL2_AT + RV_DEL2_MOD * u2);
-    rv_lp1 = fm_flush(rv_lp1 + RV_KLP * (acc - rv_lp1));
+    acc = apout + rv_krt * rv_interp(DEL2, RV_DEL2_AT + RV_DEL2_MOD * u2);
+    rv_lp1 = fm_flush(rv_lp1 + rv_klp * (acc - rv_lp1));
     acc = rv_ap(DAP1A, rv_lp1, -RV_KAP);
     acc = rv_ap(DAP1B, acc, RV_KAP);
     rv_wr(DEL1, acc);
-    *l = 2.0f * RV_OUT * acc;
+    *l = 2.0f * rv_out * acc;
     /* loop 2: del1 back in, into del2; the right */
-    acc = apout + RV_KRT * rv_interp(DEL1, RV_DEL1_AT + RV_DEL1_MOD * u1);
-    rv_lp2 = fm_flush(rv_lp2 + RV_KLP * (acc - rv_lp2));
+    acc = apout + rv_krt * rv_interp(DEL1, RV_DEL1_AT + RV_DEL1_MOD * u1);
+    rv_lp2 = fm_flush(rv_lp2 + rv_klp * (acc - rv_lp2));
     acc = rv_ap(DAP2A, rv_lp2, RV_KAP);
     acc = rv_ap(DAP2B, acc, -RV_KAP);
     rv_wr(DEL2, acc);
-    *r = 2.0f * RV_OUT * acc;
+    *r = 2.0f * rv_out * acc;
 }
 
 /* -------------------------------------------------------------------------------------------- chorus --- */

@@ -64,6 +64,9 @@ void fx_pump(float db);
 /* The bed's level (vx_level_set's texture): g a linear gain (1, the default, leaves it exactly as it was), reached
    linearly over about 5 ms (at once while the bed is closed). Kept through fx_init. */
 void fx_bed_level(float g);
+/* DUB/VNL: the noise key. The bed (surface noise and ambience) silenced, or back; it fades as fx_bed_level's ramp.
+   Render context (app.c's C_DUB). */
+void fx_dub_noise(int mute);
 /* The glue compressor's gain reduction now, in dB (0 for none; its make-up not counted). */
 float fx_glue_db(void);
 /* Tests and the cost bench: the glue off (1; kept through fx_init). */

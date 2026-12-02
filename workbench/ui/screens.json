@@ -584,7 +584,7 @@
       {
        "color": "DIM",
        "font": "T",
-       "text": "FX BACK   ARP PARTS   HOME MAIN",
+       "text": "ENV BACK  ARP PARTS   HOME MAIN",
        "x": 8,
        "y": 24
       }
@@ -780,7 +780,7 @@
       {
        "color": "DIM",
        "font": "T",
-       "text": "FX BACK   ARP PARTS   HOME MAIN",
+       "text": "ENV BACK  ARP PARTS   HOME MAIN",
        "x": 8,
        "y": 24
       }
@@ -982,7 +982,7 @@
       {
        "color": "DIM",
        "font": "T",
-       "text": "FX BACK   ARP PARTS   HOME MAIN",
+       "text": "ENV BACK  ARP PARTS   HOME MAIN",
        "x": 8,
        "y": 24
       }

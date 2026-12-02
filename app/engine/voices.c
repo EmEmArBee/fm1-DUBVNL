@@ -25,6 +25,7 @@
 #include "fastmath.h"
 #include "library.h"
 #include "voices.h"
+#include "dubfx.h"
 #include "drums.h"
 #include "fx.h"
 #include "rng.h"
@@ -2729,6 +2730,7 @@ static void mix_chunk(uint32_t c, int filt, unsigned live)
 }
 
 /* any bus's filter not open and settled (the filtered mix path) */
+static void dub_buses_apply(void);
 static int filtering(void)
 {
     int r;
@@ -2873,7 +2875,9 @@ void vx_render(float *l, float *r, uint32_t n)
     uint32_t done = 0, c, k, pt;
     while (done < n) {
         uint32_t pos = 0;
-        int filt = filtering();
+        int filt;
+        dub_buses_apply();
+        filt = filtering();
         unsigned live = filt ? live_buses() : 0u;
         c = n - done < CHUNK ? n - done : CHUNK;
         ph3 = tk = fx_phase();
@@ -2951,6 +2955,7 @@ void vx_render(float *l, float *r, uint32_t n)
             r[done + k] += ch_s[k];
         }
         stutter_block(l + done, r + done, c);
+        dubfx_block(l + done, r + done, c);   /* DUB/VNL: the drop-in effects on the master */
         if (pf_clock)
             pf_add(PF_FX, pf_clock() - pt); /* (the bed's ticks fx.c took out of it: the texture's) */
         done += c;
@@ -3030,28 +3035,59 @@ static int bus_of(int role)
     return role >= V_CHORD && role <= V_PAD ? role : role >= V_KICK && role < V_N ? DRB : -1;
 }
 
+/* DUB/VNL: the panel's low-pass and high-pass on a bus (dubfx.c), kept apart from the song's own section filters;
+   a bus takes the more closed of the two (the render applies them at each chunk's start) */
+static float song_lp[NBUS], song_hp[NBUS];
+static volatile float dub_lp[NBUS], dub_hp[NBUS];
+
+static void bus_apply(int k)
+{
+    float t = fm_maxf(song_lp[k], dub_lp[k]), h = fm_maxf(song_hp[k], dub_hp[k]);
+    if (t != bus[k].at) {
+        bus[k].at = t;
+        bus[k].as = fm_fabsf(t - bus[k].a) * FLT_RAMP;
+        if (!vx_active()) /* a move nobody hears */
+            bus[k].a = t;
+    }
+    if (h != bus[k].ht) {
+        bus[k].ht = h;
+        bus[k].hs = fm_fabsf(h - bus[k].h) * (h < bus[k].h ? HP_OPEN : FLT_RAMP);
+        if (!vx_active())
+            bus[k].h = h;
+    }
+}
+
+void vx_dub_filter(int role, float lp, float hp)
+{
+    int k = bus_of(role);
+    if (k < 0) return;
+    dub_lp[k] = fm_clampf(lp, 0.0f, 1.0f);
+    dub_hp[k] = fm_clampf(hp, 0.0f, 1.0f);
+}
+
+static void dub_buses_apply(void)
+{
+    int k;
+    for (k = 0; k < NBUS; k++)
+        bus_apply(k);
+}
+
 void vx_set_filter(int role, float amount)
 {
     int k = bus_of(role);
-    float t = fm_clampf(amount, 0.0f, 1.0f);
-    if (k < 0 || t == bus[k].at)
+    if (k < 0)
         return;
-    bus[k].at = t;
-    bus[k].as = fm_fabsf(t - bus[k].a) * FLT_RAMP;
-    if (!vx_active()) /* a move nobody hears */
-        bus[k].a = t;
+    song_lp[k] = fm_clampf(amount, 0.0f, 1.0f);
+    bus_apply(k);
 }
 
 void vx_set_hp(int role, float amount)
 {
     int k = bus_of(role);
-    float t = fm_clampf(amount, 0.0f, 1.0f);
-    if (k < 0 || t == bus[k].ht)
+    if (k < 0)
         return;
-    bus[k].ht = t;
-    bus[k].hs = fm_fabsf(t - bus[k].h) * (t < bus[k].h ? HP_OPEN : FLT_RAMP);
-    if (!vx_active())
-        bus[k].h = t;
+    song_hp[k] = fm_clampf(amount, 0.0f, 1.0f);
+    bus_apply(k);
 }
 
 void vx_set_pump(int pump)

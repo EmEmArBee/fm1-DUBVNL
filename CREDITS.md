@@ -94,3 +94,9 @@ retired Dusty kit; it is not in the sample bank and VNL-1 doesn't play it.
   no JieLi library is linked into the firmware (VNL-1 builds without Bluetooth). The fonts: SIL OFL 1.1
   (`LICENSES/OFL-1.1-Barlow.txt`, `LICENSES/OFL-1.1-Terminus.txt`). The samples: CC0 1.0; the jazz guitar's re-amp
   recording: GPL-3.0-or-later.
+
+## DUB/VNL
+
+- **GIO-1** (GuinanNo1/fm1-gio, MPL-2.0, Charles Vestal and Ian Guinan): the drop-in effects' names and their keys-held
+  behaviour. No GIO-1 code is copied; the effects' DSP is new, for VNL-1's master.
+- **DUB-1** (sbegueria/fm1-dub, GPL-3.0-only): an idea only (a dub direction for the FM-1); no code taken.

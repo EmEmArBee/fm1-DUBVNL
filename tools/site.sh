@@ -13,7 +13,7 @@ PY="${PYTHON:-$( [ -x .venv/bin/python ] && echo .venv/bin/python || echo python
 OUT=app/build/site
 sh build.sh --release "$V"
 sh build.sh --web --release "$V"
-"$PY" base/tools/make_site.py app "app/build/vnl-1-$V.fwsc" "$V" "$OUT"
+"$PY" base/tools/make_site.py app "app/build/dub-vnl-$V.fwsc" "$V" "$OUT"
 rm -rf "$OUT/emu/o2"                  # the emulator build's object files (make_site copies all of app/build/emu)
 # the device's colors (app/site/theme.css): make_site has no styling hook, so its pages get the sheet inlined after
 # their own <style>, just before </head>
@@ -55,7 +55,7 @@ bank = K.load(K.DEFAULT)
 K.placed(bank, K.split_of(K.DEFAULT))
 open(sys.argv[1], "wb").write(bank)
 print(f"bank     {sys.argv[1]}  {len(bank)} B")
-' "$OUT/firmware/vnl-1-$V-bank.bin"
+' "$OUT/firmware/dub-vnl-$V-bank.bin"
 [ "${2:-}" = "--publish" ] || exit 0
 REMOTE="$(git remote get-url origin)"
 SHA="$(git rev-parse --short HEAD)"

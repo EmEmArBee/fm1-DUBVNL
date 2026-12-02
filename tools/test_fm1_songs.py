@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The saved songs over USB end to end, without a device: fm1_songs.py's layout against the C (roll.h's RF_* order,
-saved.c's SV_ROWS, saved.h's sizes); then the simulator (app/build/host/vnl-1_host, ./build.sh --host) plays a song
+saved.c's SV_ROWS, saved.h's sizes); then the simulator (app/build/host/dub-vnl_host, ./build.sh --host) plays a song
 with the comp's instrument changed and saves it on the Song screen; the record the FM-1 sends for that slot (05) is
 byte for byte the one fm1_songs.py makes from the live-state dump of the same moment (fm1_state.py's), and a record
 written over USB (06) into another slot reads back the same, the list showing it.
@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as d:
                 "sysex_out\ntap PLAY\nwait 3000\n"
                 f"sysex {hexs(T.PFX + bytes([T.PUT, 1]) + T.nibbles(T.pack(other)) + bytes([0xF7]))}\n"
                 "sysex F0 7D 56 4E 05 01 F7\nsysex F0 7D 56 4E 05 02 F7\nsysex_out\nexpect saved 2\n")
-    out = subprocess.run([os.path.join(ROOT, "app", "build", "host", "vnl-1_host"), sc, d], capture_output=True,
+    out = subprocess.run([os.path.join(ROOT, "app", "build", "host", "dub-vnl_host"), sc, d], capture_output=True,
                          text=True).stdout
 assert "FAIL" not in out, out
 state = S.decode([bytes.fromhex(h) for h in [l for l in out.splitlines() if l.startswith("live ")][0].split()[1:]])

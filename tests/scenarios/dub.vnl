@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# DUB/VNL in the host simulator: FX mode (the FX button), the twelve drop-in effects held on their keys, an effect aimed
+# at one part with a mixer key, the DUB delay (G#) and DUB reverb (A#) with their knobs, the noise key (D), the Mixer on
+# ENV. Nothing may blow up: the output stays under full scale and the song keeps playing.
+#   ./build.sh --host, then app/build/host/dub-vnl_host tests/scenarios/dub.vnl app/build/scenarios
+master 4096
+tap PLAY
+wait 8000
+expect playing 1
+peakreset
+# the FX mode: its screen, a light on FX
+tap FX
+wait 200
+shot dub-fx.png
+# every effect, held for a moment (keys: C# D# F#, E F G A B C D E F)
+key 11 down
+wait 600
+shot dub-fx-held.png
+key 11 up
+key 12 down
+wait 400
+key 12 up
+key 14 down
+wait 600
+key 14 up
+key 16 down
+wait 600
+key 16 up
+key 18 down
+wait 800
+key 18 up
+key 19 down
+wait 1200
+key 19 up
+key 21 down
+wait 800
+key 21 up
+key 23 down
+wait 800
+key 23 up
+key 24 down
+wait 2500
+key 24 up
+key 8 down
+wait 1500
+key 8 up
+key 10 down
+wait 1500
+key 10 up
+key 13 down
+wait 1000
+key 13 up
+# a filter on one part: LowPass held, then drums (F), then bass (G) with it
+key 21 down
+key 0 down
+wait 1200
+shot dub-aim.png
+key 0 up
+key 2 down
+wait 800
+key 2 up
+key 21 up
+wait 500
+# the knobs in the FX mode
+turn K1 6
+turn K2 -4
+turn K3 3
+turn K4 5
+wait 200
+shot dub-knobs.png
+tap FX
+wait 100
+# the DUB delay: on, its four knobs, feedback high (it saturates, never blows up)
+tapkey 3
+wait 800
+turn K1 -8
+turn K2 20
+turn K3 -5
+turn K4 8
+wait 3000
+shot dub-delay.png
+# the DUB reverb on beside it, the knobs follow it; then the delay held to take them back
+tapkey 5
+wait 500
+turn K1 10
+turn K3 6
+wait 2000
+key 3 down
+wait 700
+key 3 up
+turn K1 3
+wait 1500
+shot dub-both.png
+# the noise key (D): muted, and back
+tapkey 9
+wait 1500
+tapkey 9
+wait 800
+# both off
+tapkey 3
+tapkey 5
+wait 3000
+# the Mixer is ENV's now
+tap ENV
+wait 200
+shot dub-mixer.png
+tap ENV
+wait 200
+expect playing 1
+expect peak_db_max <0

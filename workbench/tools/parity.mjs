@@ -18,7 +18,7 @@ import data from "../ui/screens.js";
 import { ROWS } from "../rows.js";
 
 const root = new URL("../../", import.meta.url).pathname;
-const HOST = join(root, "app/build/host/vnl-1_host");
+const HOST = join(root, "app/build/host/dub-vnl_host");
 if (!existsSync(HOST)) { console.log(`parity: no ${HOST} (./build.sh --host first)`); process.exit(1); }
 const outDir = process.argv[2];
 if (outDir) mkdirSync(outDir, { recursive: true });
@@ -194,8 +194,8 @@ const SEED = 47;
     { spin: ["ALGO", 1] }, { spin: ["K1", 1] }, { check: "parts-mute", expect: (st) => is("mute", v(st).activity.mute.join(), "bass") },
     { spin: ["K2", 1] }, { check: "parts-solo", expect: (st) => is("solo", v(st).activity.solo, "bass") },
     { spin: ["K2", 1] }, { spin: ["K1", 1] }, { wait: 3400 }, { check: "parts-next-bar" },
-    // the Mixer (FX): the knobs layout, K1-K4 a part's level each (K3 the comp's), -12..+6 dB
-    { press: "FX" }, { spin: ["K3", -4] },
+    // the Mixer (ENV): the knobs layout, K1-K4 a part's level each (K3 the comp's), -12..+6 dB
+    { press: "ENV" }, { spin: ["K3", -4] },
     { check: "mixer", expect: (st) => is("screen", st.screen, "levelsKnobs") || is("keys level", v(st).levels.keys, -4) },
     { spin: ["K3", 20] }, { check: "mixer-top", expect: (st) => is("keys level", v(st).levels.keys, 6) },
     { spin: ["K3", -6] },
