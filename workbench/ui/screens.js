@@ -435,7 +435,7 @@ export default {
         { y: 196, h: 44, draw: [
           { rect: [8, 0, 224, 1], color: "LINE" },
           { text: "KEY MUTE   HOLD KEY SOLO   ALGO PICK", font: "T", x: 8, y: 8, color: "DIM" },
-          { text: "ARP BACK   FX MIXER   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
+          { text: "ARP BACK  ENV MIXER   HOME MAIN", font: "T", x: 8, y: 24, color: "DIM" },
         ] },
       ],
       controls: {

@@ -2782,10 +2782,11 @@ static int st_mode;
    repeats, a one-pole (st_lpa its coefficient, 1 open: the song's own stutters never filtered) */
 static int st_hold;
 static float st_lpa = 1.0f, st_lpz;
+static uint8_t ts_state;                 /* DUB/VNL's tape stop (below) owns the stutter's buffer while it runs */
 
 void vx_stutter(int mode, uint32_t len)
 {
-    if (st_hold) return;
+    if (st_hold || ts_state) return;
     if (mode == 1) {
         st_len = len < 2u ? 2u : len > 2u * ST_N ? 2u * ST_N : len;   /* ponytail: cut, not resampled, below 70 BPM */
         st_rec = st_pos = 0;
@@ -2806,6 +2807,7 @@ int vx_stuttering(void) { return st_mode == 2 || st_k > 0.0f; }
 void vx_stutter_hold(int mode, uint32_t len, float lp_hz)
 {
     float a = lp_hz > 0.0f ? k_lp1(lp_hz) : 1.0f;
+    if (ts_state) return;
     if (a != st_lpa) st_lpz = 0.0f;              /* (a step lands on the slice's fade-in from silence) */
     st_lpa = a;
     st_hold = 0;
@@ -2834,6 +2836,86 @@ void vx_stutter_fig(int fig, int st, float step_samples)
                 vx_stutter(FIG[fig - 1][k][1], (uint32_t)((float)FIG[fig - 1][k][2] * h));
                 on = 1;
             }
+}
+
+/* DUB/VNL's tape stop, on the stutter's buffer (the two never run together): the mix is recorded as the stutter's catch
+   does (the pair's mono average) and played back from it at a speed that falls to nothing (the tape stops) while the key is
+   held, then climbs back (it spins up) when let go, and the live mix crossfades in. The read never gets more than a few
+   hundred milliseconds behind: stop_s and start_s are limited so the two lags fit the buffer. */
+static volatile uint8_t ts_req;
+static volatile float ts_stop_s = 0.4f, ts_start_s = 0.12f, ts_curve = 1.0f;
+static float ts_speed, ts_pos, ts_acc, ts_xf, ts_t;
+static uint32_t ts_wr, ts_n;
+
+void vx_dub_tape(int on, float stop_s, float start_s, float curve)
+{
+    ts_stop_s = fm_clampf(stop_s, 0.08f, 0.6f);
+    ts_start_s = fm_clampf(start_s, 0.02f, 0.25f);
+    ts_curve = fm_clampf(curve, 0.5f, 3.0f);
+    ts_req = (uint8_t)(on != 0);
+}
+int vx_dub_tape_active(void) { return ts_state; }
+
+static void tape_block(float *l, float *r, uint32_t n)
+{
+    uint32_t i;
+    if (!ts_state) {
+        if (!ts_req || st_mode || st_k > 0.0f || st_hold) return;
+        ts_state = 1;
+        ts_speed = 1.0f;
+        ts_pos = ts_wr = ts_n = 0;
+        ts_t = 0.0f;
+        ts_xf = 0.0f;
+    } else if (ts_state == 1 && !ts_req) {                /* let go: the tape spins up */
+        ts_state = 2;
+        if (ts_speed < 0.05f) {                           /* it had stopped: from the recent past, not the old */
+            ts_speed = 0.05f;
+            ts_pos = (float)ts_wr - 2400.0f;
+            if (ts_pos < 0.0f) ts_pos = 0.0f;
+        }
+    } else if (ts_state == 2 && ts_req) {                 /* pressed again while spinning up */
+        ts_state = 1;
+        ts_t = (1.0f - fm_powf(ts_speed, 1.0f / ts_curve)) * ts_stop_s * 44100.0f;   /* (its place on the way down) */
+    }
+    for (i = 0; i < n; i++) {
+        float m = 0.25f * (l[i] + r[i]), y, g = 1.0f, live = 0.5f * (l[i] + r[i]);
+        int p0;
+        if ((ts_n++ & 1u) == 0u) ts_acc = m;
+        else {
+            float v = (ts_acc + m) * 32767.0f;
+            st_buf[ts_wr % ST_N] = (int16_t)(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v);
+            ts_wr++;
+        }
+        if (ts_state == 1) {                              /* slowing: speed = (1 - t / T)^curve */
+            float u = ts_t / (ts_stop_s * 44100.0f);
+            ts_t += 1.0f;
+            ts_speed = u >= 1.0f ? 0.0f : fm_powf(1.0f - u, ts_curve);
+        } else {                                          /* spinning up */
+            ts_speed += 1.0f / (ts_start_s * 44100.0f);
+            if (ts_speed >= 1.0f) {                       /* up: the live mix in over 10 ms */
+                ts_speed = 1.0f;
+                ts_xf += 1.0f / 441.0f;
+            }
+        }
+        ts_pos += 0.5f * ts_speed;
+        if ((float)ts_wr - ts_pos > (float)(ST_N - 8)) ts_pos = (float)ts_wr - (float)(ST_N - 8);
+        p0 = (int)ts_pos;
+        {
+            float f = ts_pos - (float)p0, a = (float)st_buf[(uint32_t)p0 % ST_N] * (1.0f / 32767.0f),
+                  b = (float)st_buf[(uint32_t)(p0 + 1) % ST_N] * (1.0f / 32767.0f);
+            y = a + (b - a) * f;
+        }
+        if (ts_speed < 0.2f) g = ts_speed * 5.0f;         /* (the last of it fades: no click on a held sample) */
+        y *= g;
+        if (ts_xf > 0.0f) {
+            float x = ts_xf > 1.0f ? 1.0f : ts_xf;
+            y = y * (1.0f - x) + live * x;
+            if (x >= 1.0f) ts_state = 0;
+        }
+        l[i] = y;
+        r[i] = y;
+        if (!ts_state) break;                             /* (the rest of the chunk is the live mix, as it came) */
+    }
 }
 
 static void stutter_block(float *l, float *r, uint32_t n)
@@ -2955,6 +3037,7 @@ void vx_render(float *l, float *r, uint32_t n)
             r[done + k] += ch_s[k];
         }
         stutter_block(l + done, r + done, c);
+        tape_block(l + done, r + done, c);    /* DUB/VNL: the tape stop, then the drop-in effects on the master */
         dubfx_block(l + done, r + done, c);   /* DUB/VNL: the drop-in effects on the master */
         if (pf_clock)
             pf_add(PF_FX, pf_clock() - pt); /* (the bed's ticks fx.c took out of it: the texture's) */
@@ -3140,9 +3223,9 @@ void vx_mute(unsigned mask)
     mute_mask = mask & ((1u << NBUS) - 1u) & ~(1u << V_CANDY);
 }
 
-/* 10^(dB / 20) for VX_LEVEL_MIN..VX_LEVEL_MAX dB (0 dB exactly 1) */
+/* 10^(dB / 20) for VX_LEVEL_MIN..VX_LEVEL_MAX dB (0 dB exactly 1; VX_LEVEL_MIN itself off) */
 static const float LVL_G[VX_LEVEL_MAX - VX_LEVEL_MIN + 1] = {
-    0.25118864f, 0.28183829f, 0.31622777f, 0.35481339f, 0.39810717f, 0.44668359f, 0.50118723f, 0.56234133f,
+    0.0f, /* DUB/VNL: the lowest step is silence (it was -12 dB, 0.25118864f) */ 0.28183829f, 0.31622777f, 0.35481339f, 0.39810717f, 0.44668359f, 0.50118723f, 0.56234133f,
     0.63095734f, 0.70794578f, 0.79432823f, 0.89125094f, 1.0f, 1.12201845f, 1.25892541f, 1.41253754f,
     1.58489319f, 1.77827941f, 1.99526231f};
 
@@ -3160,6 +3243,7 @@ void vx_level_set(int part, int db)
         fx_bed_level(g);
     else if (lvl_t[BUS[part]] != g) { /* (the same level again: nothing moves) */
         lvl_t[BUS[part]] = g;
+        if (part == VX_PART_LEAD) lvl_t[V_CANDY] = g;   /* DUB/VNL: the lead's ear candy goes with it (it had no level) */
         lvl_on = 1u;
     }
 }

@@ -15,34 +15,40 @@ a DUB delay and a DUB reverb. Firmware identity `FM-1_95`. With nothing held and
 | G# (any screen) | the DUB delay on / off. Held 0.5 s: the knobs go to it |
 | A# (any screen) | the DUB reverb on / off. Held 0.5 s: the knobs go to it |
 | D (any screen but Sections) | the noise (the bed: surface noise and ambience) muted / back |
+| mixer | the lowest step (-12) is silence now (it was -12 dB); the lead's ear candy follows the lead's level |
 | K1-K4, a DUB on | the DUB's four values; with both on, the knobs follow the last one turned on or held |
-| K1-K4, FX mode | the effects' tone: filter, resonance, rate, depth |
+| K1-K4, FX mode, an effect held | that effect's four values (below) |
 
 The mixer keys F G A B C (drums, bass, accompaniment, lead, pad) keep muting (tap) and soloing (hold) on every screen.
 F# (the end-of-section move) and G5 (the held stutter) are as in VNL-1 and work in the FX mode too.
 
 ### The effects (FX mode)
 
-Keys from E (MI): white keys E F G A B C D E F, then the black keys C# D# F#.
+Keys from E (MI): the white keys E F G A B C D E F, then the black keys C# D# F# G# A# C#. D# (second group) and F# (top) are free.
+Hold an effect and turn K1-K4: they shape that effect (the screen shows the four names and values).
 
-| Key | Effect | What it does while held |
-| --- | --- | --- |
-| E | THROW | the mix thrown into the delay (a dub throw) |
-| F | TIME | the delay's time halved (the tape bends) |
-| G | SWELL | the reverb swells in |
-| A | REVERB | a burst of reverb |
-| B | WASH | the reverb drowns the mix, longer and darker |
-| C | FREEZE | the reverb's tail held, nothing new fed in |
-| D | LOWPASS | master low-pass, closing |
-| E | HIGHPASS | master high-pass, opening |
-| F | SWEEP | a resonant low-pass sweeping over two bars |
-| C# | PHASER | a four-stage phaser |
-| D# | GATE | a rhythmic chop on the 16ths |
-| F# | DROP | everything but the drums and the bass out |
+| Key | Effect | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- | --- |
+| E | THROW (the mix thrown into the delay) | send | feedback | tone | reverb |
+| F | TIME (the delay's time scaled, the repeats bend) | ratio | send | feedback | glide |
+| G | SWELL (reverb swells in) | level | rise | decay | damping |
+| A | REVERB | level | decay | damping | return |
+| B | WASH (reverb drowns the mix) | level | decay | dark | duck |
+| C | FREEZE (the mix is fed in, then the tank rings on) | fill | decay | dark | level |
+| D | LOWPASS (closing; 2-pole) | cutoff | resonance | speed | mix |
+| E | HIGHPASS (opening; 2-pole) | cutoff | resonance | speed | mix |
+| F | SWEEP (resonant low-pass, two bars a turn) | range | resonance | rate | mix |
+| C# | PHASER (six stages, stereo) | rate | depth | feedback | mix |
+| D# | GATE (rhythmic chop) | rate 1/8-1/32 | duty | depth | smooth |
+| F# | DROP | mode: drums+bass, drums, bass, no drums | | | |
+| G# (2nd) | STUTTER (a slice caught at a 16th and repeated, fixed) | length 1/8-1/32 | tone | | |
+| A# (2nd) | ROLL (the slice halves down to a 64th while the master swells) | start length | ramp | crescendo | tone |
+| C# (2nd) | TAPESTOP (slows to a stop while held, spins up on release) | stop time | start time | curve | |
 
 LOWPASS, HIGHPASS and SWEEP can be aimed at one part: hold the effect key, then hold a mixer key with it (F drums, G bass,
 A accompaniment, B lead, C pad); let go of the mixer key and it goes back to the master. The other effects always act on the
-master.
+master. G5 (VNL-1's own dynamic stutter) works as before; Stutter, Roll and Tape stop share the stutter's buffer, so they
+wait for each other.
 
 ### The DUB delay and reverb
 
@@ -52,8 +58,8 @@ into the delay). The reverb is Rings' reverb with K1 decay, K2 damping, K3 send 
 
 ## What is not in it
 
-GIO-1's Stutter (VNL-1 has its own on G5), Tape Stop, Octave and Roll are not ported: they lean on GIO-1's own engine or
-need buffers the FM-1's RAM does not have to spare here.
+GIO-1's Octave (a bass octave up) is not ported: it leans on GIO-1's own engine. Stutter, Roll and Tape stop are written
+fresh on VNL-1's stutter buffer, not GIO-1's.
 
 ## Credits
 

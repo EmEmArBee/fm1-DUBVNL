@@ -104,6 +104,11 @@ void vx_set_hp(int role, float amount);
 /* DUB/VNL: the panel's own low-pass and high-pass on a role's bus (dubfx.c), 0 off .. 1 closed; the bus takes the more
    closed of these and the song's. Safe from the main loop: the render applies them at each chunk's start. */
 void vx_dub_filter(int role, float lp, float hp);
+/* DUB/VNL's tape stop: on, the mix slows to a stop over stop_s (0.08-0.6 s, speed curve exponent 0.5-3); off, it spins up over
+   start_s (0.02-0.25 s) and the live mix is back. It takes the stutter's buffer, so it waits for a free stutter, and the
+   stutters wait for it. Safe from the main loop (the render takes the request). */
+void vx_dub_tape(int on, float stop_s, float start_s, float curve);
+int vx_dub_tape_active(void);
 /* The song's pump (VX_PUMP_*): the kick ducking at about 1, 3 or 6 dB. vx_configure picks it per song (the seed's
    stream 170, a third each). */
 void vx_set_pump(int pump);

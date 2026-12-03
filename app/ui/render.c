@@ -145,7 +145,7 @@ static const char *ui_nth(const char *list, int i, char *t, int n)
 static int ui_part_off(const ui_activity_t *act, int p)
 {
     if (!act) return 0;
-    return act->solo >= 0 ? act->solo != p : (int)(act->mute >> p & 1u);
+    return act->solo >= 0 ? act->solo != p : (int)(act->mute >> p & 1u) || act->level[p] <= -12;   /* (-12: DUB/VNL's silent step) */
 }
 
 static void ui_part_icon(int p, int32_t x, int32_t y, uint16_t c)

@@ -1807,7 +1807,7 @@
       {
        "color": "DIM",
        "font": "T",
-       "text": "ARP BACK   FX MIXER   HOME MAIN",
+       "text": "ARP BACK  ENV MIXER   HOME MAIN",
        "x": 8,
        "y": 24
       }

@@ -10,6 +10,8 @@ A fork with an FX section after GIO-1, a DUB delay and a DUB reverb (DUB-VNL.md)
 - G# and A# switch a DUB delay and a DUB reverb on and off from any screen; K1-K4 steer them (time, feedback, tone, send;
   decay, damping, send, level).
 - D mutes the noise (the bed).
+- Stutter (fixed repeats), Roll (halving to a 64th with a crescendo) and Tape stop, on the stutter's buffer; K1-K4 shape the
+  effect held; Phaser, Freeze and Time made clearly audible; the mixer's lowest step is silent; the ARP screen's hint fixed.
 - With nothing held and both DUBs off, the audio is bit for bit VNL-1's.
 
 ## 0.9.2 (2026-11-14)

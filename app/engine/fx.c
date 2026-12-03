@@ -942,7 +942,7 @@ static inline float rd(const float *b, uint32_t mask, uint32_t w, float d)
 static void wet_run(float *l, float *r, const float *s2, const float *c2, const float *d2, uint32_t n)
 {
     dubfx_wet_t dbx;   /* DUB/VNL: the panel's delay, reverb and effects; all identity when nothing is engaged */
-    float dlpk, dfbk, dtt, dsm, rsm, ksd, ksr;
+    float dlpk, dfbk, dtt, dsm, rsm, ksd, ksr, dgl, dduck;
     uint32_t i, ph = w_ph, cw = ch_w, dw = dl_w, t = 0;
     dubfx_wet(&dbx);
     dlpk = dbx.dl_lpk > 0.0f ? dbx.dl_lpk : DL_LPK;
@@ -954,6 +954,8 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
     rsm = dbx.rv_send_mul;
     ksd = dbx.dl_send;
     ksr = dbx.rv_send;
+    dgl = DL_GLIDE * dbx.dl_glide;
+    dduck = dbx.dry_duck;
     rfx_reverb_set(dbx.rv_krt, dbx.rv_klp, dbx.rv_out, dbx.rv_in);
     float acc = pl_acc, ac = w_ac, ad = w_ad, pk = 0.0f;
     float wl0 = pl_wl0, wl1 = pl_wl1, wr0 = pl_wr0, wr1 = pl_wr1, ml = w_ml, sl = w_sl, lk = p_lpw, g = dg;
@@ -1038,7 +1040,7 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
                 if (delay) { /* the tape delay: read (with wow), the loop's one-pole, write the send and the feedback */
                     ws += (FM_TWO_PI * DL_HZ / DR) * wc;
                     wc -= (FM_TWO_PI * DL_HZ / DR) * ws;
-                    dt += (dtt - dt) * DL_GLIDE;
+                    dt += (dtt - dt) * dgl;
                     y = fm_flush(y + dlpk * (rd(dl_buf, DL_N - 1u, dw, dt + DL_WOW * ws) - y));
                     dw = (dw + 1u) & (DL_N - 1u);
                     x = (open * (1.0f / 6.0f)) * ad + dfbk * y;
@@ -1075,7 +1077,7 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
         }
         f = fm_fabsf(ol) + fm_fabsf(or_);
         pk = f > pk ? f : pk;
-        x = clip(l[i]); /* the music's knee; the wet rides over it */
+        x = clip(l[i] * dduck); /* the music's knee; the wet rides over it (dduck: Wash's duck, 1 otherwise) */
         l[i] = x + ol;
         r[i] = x + or_;
     }

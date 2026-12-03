@@ -1,42 +1,25 @@
-DUB/VNL - file da caricare sul fork di pianomansam/fm1-vnl
-===========================================================
+DUB/VNL - aggiornamento (secondo zip)
+=====================================
 
-COME SI USA
-1. Fai il fork di https://github.com/pianomansam/fm1-vnl (con il submodule "base").
-2. Decomprimi questo zip sopra la cartella del fork (stessi percorsi: i file esistenti vanno sostituiti).
-   Se carichi da web, ricordati di caricare anche la cartella .github/workflows (nascosta).
-3. Nel repo: Settings > Actions > General > Workflow permissions: "Read and write permissions".
-4. Push su main: parte "Build firmware". Il .fwsc esce in Actions > run > Artifacts (dub-vnl-firmware)
-   e come Release "DUB/VNL X.Y.Z". La versione parte da VERSION (1.0.0) e sale di 1 patch a ogni push su main.
-5. Se il repo non si chiama EmEmArBee/fm1-vnl, cambia repo/site/install in app/fm1.toml.
+Decomprimi sopra il fork (stessi percorsi). NON c'e' app/fm1.toml: il tuo resta com'e'.
 
-TASTI
-- ENV   = Mixer (prima era FX)
-- FX    = modalita' FX (schermata dedicata). Tasti MI-FA, DO#/RE#/FA# = effetti, attivi finche' tieni premuto:
-          E THROW | F TIME | G SWELL | A REVERB | B WASH | C FREEZE | D LOWPASS | E HIGHPASS | F SWEEP
-          C# PHASER | D# GATE | F# DROP
-- LOWPASS / HIGHPASS / SWEEP: tieni l'effetto e tieni anche un tasto mixer (FA drums, SOL bass, LA accomp,
-  SI lead, DO pad) -> agisce solo su quel bus. Gli altri effetti agiscono sempre sul master.
-- SOL# (ovunque) = Delay DUB on/off; LA# (ovunque) = Reverb DUB on/off. Tieni premuto 0,5 s = i knob vanno a lui.
-- RE (ovunque, tranne Sections) = mute del noise
-- K1-K4 con un DUB acceso: delay = time, feedback, tone, send; reverb = decay, damping, send, level.
-  In modalita' FX senza DUB: filter, resonance, rate, depth.
-- FA# (mossa di fine sezione) e SOL5 (stutter) restano come in VNL-1.
+NOVITA'
+- STUTTER (statico: slice presa a una 16ª e ripetuta uguale), ROLL (la slice si dimezza fino a 1/64, master in crescendo),
+  TAPE STOP (rallenta fino a fermarsi finche' tieni, riparte al rilascio). Il G5 di VNL (stutter dinamico) resta com'era.
+- Tasti nuovi (neri): SOL# = STUTTER, LA# = ROLL, DO# (secondo gruppo) = TAPE STOP. Liberi: RE# (secondo gruppo) e FA# alto.
+  Nota: i neri nel gruppo "G# A#" in cima a SOL#/LA# del DUB sono altri (SOL#/LA# bassi = Delay/Reverb DUB, fuori dalla modalita' FX).
+- KNOB 1-4 tenendo premuto un effetto: scolpiscono QUELL'effetto (la schermata mostra i 4 nomi e valori). Tabella in DUB-VNL.md.
+  Senza effetto tenuto in modalita' FX i knob mostrano solo un suggerimento.
+- PHASER (6 stadi stereo, feedback), FREEZE (riempie il riverbero per un attimo poi lo lascia suonare), TIME (delay piu'
+  veloce con send e feedback, il pitch "scivola") ora si sentono nettamente; WASH/REVERB/SWELL un po' meno invadenti.
+- LOWPASS/HIGHPASS ora a 2 poli con risonanza.
+- Mixer: lo scalino piu' basso (-12) ora e' silenzio vero (restano solo le code di delay/reverb che si spengono); le ear candy del
+  lead seguono il livello del lead.
+- Suggerimento della schermata ARP corretto ("ENV MIXER"); anche quello delle schermate Sections/Parts.
 
-COSA HO VERIFICATO
-- Compila ed esegue sul simulatore host (nuovo scenario tests/scenarios/dub.vnl): niente esplosioni, picco -5 dBFS.
-- Con effetti spenti l'audio e' identico bit per bit a VNL-1 (90 s confrontati).
-- I test di VNL che girano su Linux passano; restano rossi solo quelli che erano gia' rotti qui (errori di
-  compilatore su file che non ho toccato). Ho aggiornato i test per ENV=Mixer e per il nuovo nome del binario.
-
-COSA NON HO POTUTO VERIFICARE
-- La build per il dispositivo (toolchain JieLi) non e' raggiungibile da qui: la prima volta la fa GitHub Actions.
-  Guarda la riga "image N B; RAM .data+.bss ...; pool ..." nel log: se sfora i budget o fallisce, mandami il log.
-- Non l'ho provato sull'FM-1: costo CPU e suono vanno sentiti a orecchio.
-- Il banco samples non e' toccato; l'ID cambia (FM-1_95).
-
-NON PORTATO DA GIO-1
-- Tape Stop, Octave, Roll (servono il motore di GIO o buffer che qui non ci sono); Stutter c'e' gia' su SOL5.
-- Per-bus solo per LowPass/HighPass/Sweep (Sweep su un bus = due filtri semi-chiusi, non uno sweep vero).
-
-NOTA: caricando da web puo' perdersi il bit eseguibile di new-song.sh e tools/flash.sh (chmod +x se servono).
+VERIFICATO (simulatore host, non sul dispositivo): tutti gli effetti cambiano il suono in modo misurabile (differenza dal
+brano tra -7 e +8 dB), tape stop va a silenzio in ~0,5 s e riparte pulito, freeze regge, roll/stutter ripetono; con tutto
+spento l'audio resta identico bit per bit a VNL-1. Scenari di test aggiornati (dub.vnl). I 5 test rossi sono quelli che
+erano gia' rotti su Linux (non toccati da me).
+NON VERIFICATO: build per il dispositivo e suono sull'FM-1 (CPU/RAM: tape stop, stutter e roll riusano il buffer dello stutter,
+nessuna RAM in piu'; fase PHASER/SWEEP/filtri 2 poli costano CPU solo quando tenuti premuti).

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* DUB/VNL: the drop-in effects, the DUB delay and the DUB reverb (dubfx.h). The panel sets the state from the main
    loop; the render reads it. Every shared word is one aligned 32-bit (or smaller) value, so a read is never torn.
-   The drop-in effects are after GIO-1's (MPL-2.0, Charles Vestal and Ian Guinan): the same names and keys held;
-   each eases in over 30 ms and out over 250 ms; the filters, phaser, gate and sweep here are written for VNL-1's master. */
+   The effects' names and the way they play (held, easing in and out) follow GIO-1 (MPL-2.0, Charles Vestal and Ian
+   Guinan); the code is written here for VNL-1's master. Each effect has four values (K1-K4 while it is held). */
 #include "dubfx.h"
 #include <string.h>
 #include "fastmath.h"
@@ -12,7 +12,31 @@
 #define DR (SR / 6.0f)                    /* the tape delay's rate (fx.c) */
 
 const char *const DFX_NAME[DFX_N] = {"THROW", "TIME", "SWELL", "REVERB", "WASH", "FREEZE", "LOWPASS", "HIGHPASS",
-                                     "SWEEP", "PHASER", "GATE", "DROP"};
+                                     "SWEEP", "PHASER", "GATE", "DROP", "STUTTER", "ROLL", "TAPESTOP"};
+
+/* the four values of each effect: their names (0: unused) and where they start */
+static const char *const EP_NAME[DFX_N][4] = {
+    [DFX_THROW] = {"SEND", "FEEDBACK", "TONE", "REVERB"},
+    [DFX_TIME] = {"RATIO", "SEND", "FEEDBACK", "GLIDE"},
+    [DFX_SWELL] = {"LEVEL", "RISE", "DECAY", "DAMPING"},
+    [DFX_REVERB] = {"LEVEL", "DECAY", "DAMPING", "RETURN"},
+    [DFX_WASH] = {"LEVEL", "DECAY", "DARK", "DUCK"},
+    [DFX_FREEZE] = {"FILL", "DECAY", "DARK", "LEVEL"},
+    [DFX_LOWPASS] = {"CUTOFF", "RESONANCE", "SPEED", "MIX"},
+    [DFX_HIGHPASS] = {"CUTOFF", "RESONANCE", "SPEED", "MIX"},
+    [DFX_SWEEP] = {"RANGE", "RESONANCE", "RATE", "MIX"},
+    [DFX_PHASER] = {"RATE", "DEPTH", "FEEDBACK", "MIX"},
+    [DFX_GATE] = {"RATE", "DUTY", "DEPTH", "SMOOTH"},
+    [DFX_DROP] = {"MODE", 0, 0, 0},
+    [DFX_STUTTER] = {"LENGTH", "TONE", 0, 0},
+    [DFX_ROLL] = {"START", "RAMP", "CRESCENDO", "TONE"},
+    [DFX_TAPESTOP] = {"STOP", "START", "CURVE", 0}};
+static const int8_t EP_DEF[DFX_N][4] = {
+    [DFX_THROW] = {70, 55, 45, 20}, [DFX_TIME] = {75, 60, 60, 50},    [DFX_SWELL] = {80, 50, 50, 50},
+    [DFX_REVERB] = {60, 60, 40, 50}, [DFX_WASH] = {70, 80, 60, 50},   [DFX_FREEZE] = {50, 90, 35, 60},
+    [DFX_LOWPASS] = {30, 30, 50, 100}, [DFX_HIGHPASS] = {40, 30, 50, 100}, [DFX_SWEEP] = {60, 60, 50, 100},
+    [DFX_PHASER] = {55, 80, 70, 100}, [DFX_GATE] = {50, 50, 90, 30},  [DFX_DROP] = {0, 0, 0, 0},
+    [DFX_STUTTER] = {50, 100, 0, 0}, [DFX_ROLL] = {30, 50, 70, 100},  [DFX_TAPESTOP] = {40, 40, 50, 0}};
 
 /* ------------------------------------------------------------------------------------------------ the panel's --- */
 static volatile uint16_t held;            /* the effects held (bit DFX_*) */
@@ -21,12 +45,15 @@ static volatile uint16_t master_mask;     /* the effects acting on the master no
 static volatile uint8_t dl_on, rv_on;
 static volatile int16_t dl_p[4] = {45, 55, 50, 50};   /* time, feedback, tone, send (0..100) */
 static volatile int16_t rv_p[4] = {50, 50, 50, 30};   /* decay, damping, send, level */
-static volatile int16_t tone_p[4] = {40, 40, 50, 70}; /* filter, resonance, rate, depth */
+static volatile int16_t ep[DFX_N][4];
+
+#define U(fx, k) ((float)ep[fx][k] * 0.01f)
+static float pow2(float x) { return fm_exp2f(x); }
 
 static const uint8_t ROLES[6] = {V_CHORD, V_BASS, V_LEAD, V_CANDY, V_PAD, V_KICK};
 
-/* an effect held with a mixer key: the filters go to that bus (Sweep: both filters part closed); the others always
-   act on the master */
+/* an effect held with a mixer key: the filters go to that bus (Sweep: both part closed); the others always act on the
+   master */
 static void retarget(void)
 {
     uint16_t h = held, m = h;
@@ -37,8 +64,8 @@ static void retarget(void)
     for (k = 0; k < 6; k++) {
         int on = a >> ROLES[k] & 1u;
         float lp = 0.0f, hp = 0.0f;
-        if (on && (h >> DFX_LOWPASS & 1u)) lp = 0.85f;
-        if (on && (h >> DFX_HIGHPASS & 1u)) hp = 0.75f;
+        if (on && (h >> DFX_LOWPASS & 1u)) lp = 0.98f - 0.80f * U(DFX_LOWPASS, 0);
+        if (on && (h >> DFX_HIGHPASS & 1u)) hp = 0.25f + 0.65f * U(DFX_HIGHPASS, 0);
         if (on && (h >> DFX_SWEEP & 1u)) {
             lp = lp > 0.6f ? lp : 0.6f;
             hp = hp > 0.5f ? hp : 0.5f;
@@ -49,10 +76,20 @@ static void retarget(void)
 
 void dubfx_init(void)
 {
+    int f, k;
+    for (f = 0; f < DFX_N; f++)
+        for (k = 0; k < 4; k++)
+            ep[f][k] = EP_DEF[f][k];
     held = 0;
     aim = 0;
     retarget();
     dl_on = rv_on = 0;
+}
+
+static void tape_send(int on)
+{
+    vx_dub_tape(on, 0.15f + 0.45f * U(DFX_TAPESTOP, 0), 0.02f + 0.23f * U(DFX_TAPESTOP, 1),
+                pow2((U(DFX_TAPESTOP, 2) - 0.5f) * 3.0f));
 }
 
 void dubfx_hold(int fx, int on)
@@ -60,6 +97,7 @@ void dubfx_hold(int fx, int on)
     if (fx < 0 || fx >= DFX_N) return;
     held = (uint16_t)(on ? held | 1u << fx : held & ~(1u << fx));
     retarget();
+    if (fx == DFX_TAPESTOP) tape_send(on);
 }
 
 void dubfx_aim(unsigned roles)
@@ -76,10 +114,44 @@ static int16_t step_val(int16_t v, int detents)
     return v < 0 ? 0 : v > 100 ? 100 : v;
 }
 
-void dubfx_tone(int k, int detents)
+void dubfx_shape(int fx, int k, int detents)
 {
-    if (k >= 0 && k < 4) tone_p[k] = step_val(tone_p[k], detents);
+    if (fx < 0 || fx >= DFX_N || k < 0 || k > 3 || !EP_NAME[fx][k]) return;
+    ep[fx][k] = step_val(ep[fx][k], detents);
+    if (fx == DFX_LOWPASS || fx == DFX_HIGHPASS) retarget();
+    if (fx == DFX_TAPESTOP && (held >> DFX_TAPESTOP & 1u)) tape_send(1);
 }
+int dubfx_shape_val(int fx, int k) { return fx >= 0 && fx < DFX_N && k >= 0 && k < 4 ? ep[fx][k] : 0; }
+const char *dubfx_shape_name(int fx, int k) { return fx >= 0 && fx < DFX_N && k >= 0 && k < 4 ? EP_NAME[fx][k] : 0; }
+
+static int put(char *out, int max, const char *s)
+{
+    int n = 0;
+    while (s[n] && n < max - 1) { out[n] = s[n]; n++; }
+    out[n] = 0;
+    return n;
+}
+int dubfx_shape_text(int fx, int k, char *out, int max)
+{
+    int v = dubfx_shape_val(fx, k), n = 0;
+    char t[4];
+    if (fx == DFX_DROP && k == 0)
+        return put(out, max, v < 25 ? "DRUMS+BASS" : v < 50 ? "DRUMS" : v < 75 ? "BASS" : "NO DRUMS");
+    if (fx == DFX_STUTTER && k == 0)
+        return put(out, max, v < 34 ? "1/8" : v < 67 ? "1/16" : "1/32");
+    if (fx == DFX_GATE && k == 0)
+        return put(out, max, v < 34 ? "1/8" : v < 67 ? "1/16" : "1/32");
+    if (fx == DFX_ROLL && k == 0)
+        return put(out, max, v < 34 ? "1/8" : v < 67 ? "1/16" : "1/32");
+    if (v >= 100) t[n++] = '1', t[n++] = '0', t[n++] = '0';
+    else {
+        if (v >= 10) t[n++] = (char)('0' + v / 10);
+        t[n++] = (char)('0' + v % 10);
+    }
+    t[n] = 0;
+    return put(out, max, t);
+}
+
 void dubfx_delay(int on) { dl_on = (uint8_t)(on != 0); }
 void dubfx_reverb(int on) { rv_on = (uint8_t)(on != 0); }
 int dubfx_delay_is_on(void) { return dl_on; }
@@ -94,11 +166,14 @@ void dubfx_reverb_knob(int k, int detents)
 }
 int dubfx_delay_val(int k) { return k >= 0 && k < 4 ? dl_p[k] : 0; }
 int dubfx_reverb_val(int k) { return k >= 0 && k < 4 ? rv_p[k] : 0; }
-int dubfx_tone_val(int k) { return k >= 0 && k < 4 ? tone_p[k] : 0; }
 
 unsigned dubfx_drop_mask(void)
 {
-    return (held >> DFX_DROP & 1u) ? (1u << V_CHORD | 1u << V_LEAD | 1u << V_CANDY | 1u << V_PAD) : 0u;
+    unsigned keep, all = 1u << V_CHORD | 1u << V_LEAD | 1u << V_CANDY | 1u << V_PAD | 1u << V_BASS | 1u << V_KICK;
+    int v = ep[DFX_DROP][0];
+    if (!(held >> DFX_DROP & 1u)) return 0u;
+    keep = v < 25 ? (1u << V_BASS | 1u << V_KICK) : v < 50 ? 1u << V_KICK : v < 75 ? 1u << V_BASS : all & ~(1u << V_KICK);
+    return all & ~keep;
 }
 
 /* ------------------------------------------------------------------------------------------------ the render's --- */
@@ -106,115 +181,253 @@ static float amt[DFX_N];                  /* each effect's amount now, 0..1, eas
 static float s16_len = 8269.0f;           /* samples a 16th (80 BPM until told) */
 static uint32_t gate_n;                   /* samples into the gate's step */
 static float gate_g = 1.0f;
-static float lp_y[2], hp_z[2], sv_low[2], sv_band[2], ph_z[2][4], ph_fb[2];
-static float sw_ph, phs_ph;
+static float lp_s[2][2], hp_s[2][2], sv_low[2], sv_band[2], ph_z[2][6], ph_fb[2];
+static float sw_ph, phs_ph, fr_age, roll_g = 1.0f, roll_t;
 
-void dubfx_step(float s16, int st)
-{
-    if (s16 > 100.0f) s16_len = s16;
-    if (tone_p[2] >= 34 || (st & 1) == 0) gate_n = 0;   /* the gate's step starts on the grid (8ths: on the even 16ths) */
-}
-
-static float pow2(float x) { return fm_exp2f(x); }
+static float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 void dubfx_wet(dubfx_wet_t *w)
 {
     float th = amt[DFX_THROW], tm = amt[DFX_TIME], sw = amt[DFX_SWELL], rvA = amt[DFX_REVERB], wa = amt[DFX_WASH],
           fr = amt[DFX_FREEZE];
     int dl = dl_on, rv = rv_on;
-    float krt = 0.485f, klp = 0.788f, send;
+    float krt = 0.485f, klp = 0.788f, out = 1.0f, send, fb, fill;
     memset(w, 0, sizeof *w);
+    w->dl_glide = 1.0f;
+    w->dry_duck = 1.0f;
     /* the DUB delay: time 0.06 s to about 1.08 s, feedback up to 110 %, tone 300 Hz to 3.1 kHz, send */
     w->dl_time_s = dl ? 0.06f * pow2(4.17f * (float)dl_p[0] / 100.0f) : 0.0f;
-    w->dl_time_mul = 1.0f - 0.5f * tm;
-    w->dl_fb = (dl || th > 0.001f) ? fm_maxf(dl ? 1.1f * (float)dl_p[1] / 100.0f : 0.0f, 0.35f + 0.25f * th) : -1.0f;
+    /* Time: the delay's time scaled (halved at the start), its glide quick so the repeats bend like a tape, and a send and a
+       feedback so the repeats are there to hear */
+    w->dl_time_mul = pow2(-(U(DFX_TIME, 0) - 0.5f) * 4.0f * tm);
+    w->dl_glide = 1.0f + tm * (4.0f * pow2((U(DFX_TIME, 3) - 0.5f) * 4.0f) - 1.0f);
+    fb = dl ? 1.1f * (float)dl_p[1] / 100.0f : 0.35f;
+    if (th > 0.001f) fb = fm_maxf(fb, lerp(0.35f, 0.20f + 0.75f * U(DFX_THROW, 1), th));
+    if (tm > 0.001f) fb = fm_maxf(fb, lerp(0.35f, 0.30f + 0.60f * U(DFX_TIME, 2), tm));
+    w->dl_fb = (dl || th > 0.001f || tm > 0.001f) ? fb : -1.0f;
     if (dl) {
         float fc = 300.0f * pow2(3.4f * (float)dl_p[2] / 100.0f);
         w->dl_lpk = 1.0f - fm_expf(-FM_TWO_PI * fc / DR);
+    } else if (th > 0.001f) {
+        float fc = 300.0f * pow2(3.4f * U(DFX_THROW, 2));
+        w->dl_lpk = 1.0f - fm_expf(-FM_TWO_PI * fc / DR);
     }
-    w->dl_send = (dl ? 0.30f * (float)dl_p[3] / 100.0f : 0.0f) + 0.35f * th;
+    w->dl_send = (dl ? 0.30f * (float)dl_p[3] / 100.0f : 0.0f) + th * (0.12f + 0.50f * U(DFX_THROW, 0)) +
+                 tm * 0.45f * U(DFX_TIME, 1);
     w->dl_send_mul = dl ? 1.0f + 2.0f * (float)dl_p[3] / 100.0f : 1.0f;
     /* the DUB reverb and the effects that lean on it */
     if (rv) {
         krt = 0.40f + 0.52f * (float)rv_p[0] / 100.0f;
         klp = 0.95f - 0.70f * (float)rv_p[1] / 100.0f;
+        out = 0.4f + 2.0f * (float)rv_p[3] / 100.0f;
     }
-    krt += 0.10f * sw;
-    krt += (0.90f - krt) * wa * (krt < 0.90f ? 1.0f : 0.0f);
-    krt += (0.985f - krt) * fr;
-    klp += (0.45f - klp) * wa * (klp > 0.45f ? 1.0f : 0.0f);
+    send = rv ? 0.25f * (float)rv_p[2] / 100.0f : 0.0f;
+    send += th * 0.30f * U(DFX_THROW, 3);
+    send += rvA * (0.04f + 0.30f * U(DFX_REVERB, 0));
+    krt = lerp(krt, fm_maxf(krt, 0.55f + 0.40f * U(DFX_REVERB, 1)), rvA);
+    klp = lerp(klp, 0.95f - 0.70f * U(DFX_REVERB, 2), rvA);
+    out = lerp(out, 0.4f + 2.0f * U(DFX_REVERB, 3), rvA);
+    send += sw * (0.05f + 0.40f * U(DFX_SWELL, 0));
+    krt = lerp(krt, fm_maxf(krt, 0.60f + 0.35f * U(DFX_SWELL, 2)), sw);
+    klp = lerp(klp, 0.95f - 0.70f * U(DFX_SWELL, 3), sw);
+    send += wa * (0.08f + 0.50f * U(DFX_WASH, 0));
+    krt = lerp(krt, fm_maxf(krt, 0.70f + 0.28f * U(DFX_WASH, 1)), wa);
+    klp = lerp(klp, 0.95f - 0.75f * U(DFX_WASH, 2), wa);
+    w->dry_duck = 1.0f - 0.85f * U(DFX_WASH, 3) * wa;
+    /* Freeze: the mix is fed to the reverb for the fill time (it takes the room), then nothing more goes in and the tank
+       rings on, its decay near 1 */
+    fill = 0.10f + 0.60f * U(DFX_FREEZE, 0);
+    if (fr > 0.001f) {
+        if (fr_age < fill) send += 0.35f;
+        krt = lerp(krt, 0.90f + 0.099f * U(DFX_FREEZE, 1), fr);
+        klp = lerp(klp, 0.95f - 0.80f * U(DFX_FREEZE, 2), fr);
+        out = lerp(out, 0.3f + 1.5f * U(DFX_FREEZE, 3), fr);
+        w->rv_in = fr_age < fill ? 1.0f : 0.0f;
+    } else
+        w->rv_in = 1.0f;
     w->rv_krt = krt;
     w->rv_klp = klp;
-    send = (rv ? 0.25f * (float)rv_p[2] / 100.0f : 0.0f) + 0.18f * rvA + 0.20f * sw + 0.35f * wa;
     w->rv_send = send;
     w->rv_send_mul = 1.0f;
-    w->rv_out = rv ? 0.4f + 2.0f * (float)rv_p[3] / 100.0f : 1.0f;
-    w->rv_in = 1.0f - fr;
+    w->rv_out = out;
+}
+
+/* Stutter and Roll ride the song's stutter engine (voices.c, as G5 does): a slice of the mix is caught at a 16th and
+   repeated while the key is held. Stutter repeats it unchanged; Roll halves it every RAMP steps, down to a 64th, and the
+   master swells with it. Tape stop is the voices.c's own (vx_dub_tape). */
+static uint8_t sr_mode, sr_ph;            /* 1 stutter, 2 roll; 0 idle, 1 catching, 2 repeating, 3 letting go */
+static int sr_wait, sr_cnt, sr_lvl, sr_steps;
+static uint32_t sr_base;
+
+static float sr_lp(int fx)
+{
+    float u = U(fx, fx == DFX_STUTTER ? 1 : 3);
+    return u >= 0.95f ? 0.0f : 600.0f * pow2(5.0f * u);
+}
+static int sr_div32(int fx)           /* a slice's length in 32nds: an 8th, a 16th, a 32nd */
+{
+    int v = ep[fx][0];
+    return v < 34 ? 4 : v < 67 ? 2 : 1;
+}
+
+void dubfx_step(float s16, int st)
+{
+    uint16_t m = held;
+    int want = (m >> DFX_STUTTER & 1u) ? 1 : (m >> DFX_ROLL & 1u) ? 2 : 0;
+    if (s16 > 100.0f) s16_len = s16;
+    if (ep[DFX_GATE][0] >= 34 || (st & 1) == 0) gate_n = 0;   /* the gate's step starts on the grid (8ths: even 16ths) */
+    if (!sr_ph) {
+        if (want && !vx_stutter_held() && !vx_stuttering() && !vx_dub_tape_active()) {
+            int fx = want == 1 ? DFX_STUTTER : DFX_ROLL, d = sr_div32(fx);
+            sr_mode = (uint8_t)want;
+            sr_base = (uint32_t)((float)d * 0.5f * s16_len);
+            vx_stutter_hold(1, sr_base, sr_lp(fx));
+            sr_wait = d / 2 > 1 ? d / 2 : 1;
+            sr_lvl = sr_cnt = sr_steps = 0;
+            sr_ph = 1;
+        }
+        return;
+    }
+    {
+        int fx = sr_mode == 1 ? DFX_STUTTER : DFX_ROLL;
+        if (want != sr_mode && sr_ph != 3) {              /* let go (or the other key): live again, then free it */
+            vx_stutter_hold(0, 0, sr_lp(fx));
+            sr_ph = 3;
+            return;
+        }
+        if (sr_ph == 3) {
+            vx_stutter_free();
+            sr_ph = 0;
+            sr_steps = 0;
+        } else if (sr_ph == 1) {
+            if (--sr_wait <= 0) {
+                vx_stutter_hold(2, 0, sr_lp(fx));
+                sr_ph = 2;
+                sr_cnt = 0;
+            }
+        } else if (sr_mode == 2) {                        /* Roll: every RAMP steps a halving, to a 64th */
+            int every = 1 + (int)(U(DFX_ROLL, 1) * 3.0f + 0.5f);
+            sr_steps++;
+            if (++sr_cnt >= every && sr_lvl < 3) {
+                sr_lvl++;
+                sr_cnt = 0;
+                vx_stutter_hold(3, sr_lvl == 3 ? sr_base >> 3 : sr_base >> sr_lvl, sr_lp(fx));
+            }
+        }
+    }
 }
 
 static inline float ease_k(uint32_t n, float tau) { return 1.0f - fm_expf(-(float)n / (SR * tau)); }
 
+static float atk_tau(int i)
+{
+    switch (i) {
+    case DFX_SWELL: return 0.05f + 2.0f * U(DFX_SWELL, 1);
+    case DFX_WASH: return 0.15f;
+    case DFX_LOWPASS: case DFX_HIGHPASS: return 0.01f * pow2(6.0f * (1.0f - U(i, 2)));
+    default: return 0.03f;
+    }
+}
+static float rel_tau(int i)
+{
+    switch (i) {
+    case DFX_SWELL: return 0.7f;
+    case DFX_WASH: return 0.6f;
+    case DFX_REVERB: return 0.4f;
+    case DFX_LOWPASS: case DFX_HIGHPASS: return 0.015f * pow2(6.0f * (1.0f - U(i, 2)));
+    default: return 0.25f;
+    }
+}
+
+/* a two-pole state-variable filter's step (Chamberlin): low and band in s[0], s[1]; f from the cutoff, q the damping */
+static inline float svf_step(float *s, float x, float f, float q, int hp)
+{
+    float high;
+    s[0] = fm_flush(s[0] + f * s[1]);
+    high = x - s[0] - q * s[1];
+    s[1] = fm_flush(s[1] + f * high);
+    return hp ? high : s[0];
+}
+static inline float svf_f(float fc)
+{
+    if (fc > 7000.0f) fc = 7000.0f;
+    return 2.0f * fm_sinf(3.14159265f * fc / SR);
+}
+
 void dubfx_block(float *l, float *r, uint32_t n)
 {
     uint16_t m = master_mask;
-    int i, active = 0;
-    float filt, res, rate, depth;
+    int i, c;
+    float aLP, aHP, aSW, aPH, aGT;
+    float g0 = roll_g, g1 = 1.0f;
     for (i = 0; i < DFX_N; i++) {
         float t = (float)(m >> i & 1u);
-        amt[i] += (t - amt[i]) * ease_k(n, t > amt[i] ? 0.03f : 0.25f);
+        amt[i] += (t - amt[i]) * ease_k(n, t > amt[i] ? atk_tau(i) : rel_tau(i));
         if (amt[i] < 0.0005f && t == 0.0f) amt[i] = 0.0f;
     }
-    if (amt[DFX_LOWPASS] + amt[DFX_HIGHPASS] + amt[DFX_SWEEP] + amt[DFX_PHASER] + amt[DFX_GATE] == 0.0f) {
-        if (gate_g != 1.0f) gate_g = 1.0f;
+    if (m >> DFX_FREEZE & 1u) fr_age += (float)n / SR; else fr_age = 0.0f;
+    /* Roll's crescendo: the master swells while it runs and drops back when it is let go */
+    if (sr_mode == 2 && sr_ph == 2) {
+        float prog = (float)sr_steps / 10.0f;
+        g1 = 0.55f + (0.50f + 0.80f * U(DFX_ROLL, 2)) * (prog > 1.0f ? 1.0f : prog) * 0.9f;
+        if (g1 > 1.35f) g1 = 1.35f;
+    }
+    roll_g = g1;
+    aLP = amt[DFX_LOWPASS]; aHP = amt[DFX_HIGHPASS]; aSW = amt[DFX_SWEEP]; aPH = amt[DFX_PHASER]; aGT = amt[DFX_GATE];
+    if (aLP + aHP + aSW + aPH + aGT == 0.0f) {
+        gate_g = 1.0f;
         gate_n += n;
+        if (g0 != 1.0f || g1 != 1.0f)
+            for (i = 0; i < (int)n; i++) {
+                float g = g0 + (g1 - g0) * ((float)i / (float)n);
+                l[i] *= g;
+                r[i] *= g;
+            }
         return;
     }
-    filt = (float)tone_p[0] / 100.0f;
-    res = (float)tone_p[1] / 100.0f;
-    rate = pow2(((float)tone_p[2] - 50.0f) / 25.0f);
-    depth = (float)tone_p[3] / 100.0f;
-    (void)active;
     {
-        float aLP = amt[DFX_LOWPASS], aHP = amt[DFX_HIGHPASS], aSW = amt[DFX_SWEEP], aPH = amt[DFX_PHASER],
-              aGT = amt[DFX_GATE];
-        float kl = 0.0f, kh = 0.0f, sf = 0.0f, sq = 0.0f, pa = 0.0f, pfb = 0.0f;
-        float gperiod = s16_len * (tone_p[2] < 34 ? 2.0f : tone_p[2] < 67 ? 1.0f : 0.5f);
-        float gsm = 1.0f - fm_expf(-1.0f / (0.002f * SR));
-        if (aLP > 0.0f) {                     /* 18 kHz down to the knob's cutoff, 200 Hz .. 12.8 kHz */
-            float fc = 18000.0f * fm_expf(aLP * fm_logf((200.0f * pow2(6.0f * filt)) / 18000.0f));
-            kl = 1.0f - fm_expf(-FM_TWO_PI * fc / SR);
-        }
-        if (aHP > 0.0f) {                     /* 20 Hz up to the knob's cutoff, 100 Hz .. 3.2 kHz */
-            float fc = 20.0f * fm_expf(aHP * fm_logf((100.0f * pow2(5.0f * filt)) / 20.0f));
-            kh = 1.0f - fm_expf(-FM_TWO_PI * fc / SR);
-        }
-        if (aSW > 0.0f) {                     /* a low-pass sweeping 250 Hz .. 6 kHz, two bars a turn */
-            float fc, u;
-            sw_ph += (float)n * rate / (32.0f * s16_len);
+        float kq_lp = 1.8f - 1.65f * U(DFX_LOWPASS, 1), kq_hp = 1.8f - 1.65f * U(DFX_HIGHPASS, 1);
+        float f_lp = 0.0f, f_hp = 0.0f, sf = 0.0f, sq = 0.0f, swmix = 0.0f, pfb = 0.0f, pmix = 0.0f;
+        float lpmix = U(DFX_LOWPASS, 3), hpmix = U(DFX_HIGHPASS, 3);
+        float pa[2] = {0.0f, 0.0f};
+        float gperiod = s16_len * (ep[DFX_GATE][0] < 34 ? 2.0f : ep[DFX_GATE][0] < 67 ? 1.0f : 0.5f);
+        float gopen = 0.2f + 0.7f * U(DFX_GATE, 1), gfloor = 1.0f - 0.98f * U(DFX_GATE, 2);
+        float gsm = 1.0f - fm_expf(-1.0f / (0.0005f * pow2(4.3f * U(DFX_GATE, 3)) * SR));
+        if (aLP > 0.0f)      /* 7 kHz down to the knob's cutoff (200 Hz .. 12.8 kHz, kept under 7 kHz) */
+            f_lp = svf_f(7000.0f * fm_expf(aLP * fm_logf(fm_minf(200.0f * pow2(6.0f * U(DFX_LOWPASS, 0)), 7000.0f) / 7000.0f)));
+        if (aHP > 0.0f)      /* 20 Hz up to the knob's cutoff (100 Hz .. 3.2 kHz) */
+            f_hp = svf_f(20.0f * fm_expf(aHP * fm_logf((100.0f * pow2(5.0f * U(DFX_HIGHPASS, 0))) / 20.0f)));
+        if (aSW > 0.0f) {    /* a low-pass sweeping 200 Hz up to the range knob (600 Hz .. 6 kHz), two bars a turn */
+            float fhi = 600.0f * pow2(3.3f * U(DFX_SWEEP, 0)), u;
+            sw_ph += (float)n * pow2((U(DFX_SWEEP, 2) - 0.5f) * 4.0f) / (32.0f * s16_len);
             sw_ph -= (float)(int)sw_ph;
             u = 0.5f - 0.5f * fm_cosf(FM_TWO_PI * sw_ph);
-            fc = 250.0f * fm_expf(3.178f * u);
-            sf = 2.0f * fm_sinf(3.14159265f * fc / SR);
-            sq = 1.8f - 1.65f * res;
+            sf = svf_f(200.0f * fm_expf(u * fm_logf(fhi / 200.0f)));
+            sq = 1.8f - 1.65f * U(DFX_SWEEP, 1);
+            swmix = U(DFX_SWEEP, 3);
         }
-        if (aPH > 0.0f) {                     /* four all-passes a side, 300 Hz .. 2.4 kHz, a third of a hertz */
-            float u, fc, wv;
-            phs_ph += (float)n * 0.35f * rate / SR;
+        if (aPH > 0.0f) {    /* six all-passes a side, the sides a quarter turn apart, swept over the depth knob */
+            float fhi = fm_minf(250.0f * pow2(1.0f + 4.3f * U(DFX_PHASER, 1)), 5000.0f);
+            phs_ph += (float)n * 0.15f * pow2(4.5f * U(DFX_PHASER, 0)) / SR;
             phs_ph -= (float)(int)phs_ph;
-            u = 0.5f - 0.5f * fm_cosf(FM_TWO_PI * phs_ph);
-            fc = 300.0f * fm_expf(2.079f * u);
-            wv = fm_tanf(3.14159265f * fc / SR);
-            pa = (1.0f - wv) / (1.0f + wv);
-            pfb = 0.30f + 0.45f * depth;
+            for (c = 0; c < 2; c++) {
+                float ph = phs_ph + 0.25f * (float)c, u, fc, wv;
+                ph -= (float)(int)ph;
+                u = 0.5f - 0.5f * fm_cosf(FM_TWO_PI * ph);
+                fc = 200.0f * fm_expf(u * fm_logf(fhi / 200.0f));
+                wv = fm_tanf(3.14159265f * fc / SR);
+                pa[c] = (1.0f - wv) / (1.0f + wv);
+            }
+            pfb = 0.90f * U(DFX_PHASER, 2);
+            pmix = U(DFX_PHASER, 3);
         }
         for (i = 0; i < (int)n; i++) {
             float *ch[2];
-            int c;
-            float g = 1.0f;
+            float g = 1.0f, rg = g0 + (g1 - g0) * ((float)i / (float)n);
             ch[0] = &l[i];
             ch[1] = &r[i];
             if (aGT > 0.0f) {
-                float tg = (float)gate_n < 0.55f * gperiod ? 1.0f : (1.0f - 0.9f * depth);
+                float tg = (float)gate_n < gopen * gperiod ? 1.0f : gfloor;
                 gate_g += (tg - gate_g) * gsm;
                 g = 1.0f - aGT * (1.0f - gate_g);
                 gate_n++;
@@ -222,36 +435,36 @@ void dubfx_block(float *l, float *r, uint32_t n)
             }
             for (c = 0; c < 2; c++) {
                 float x = *ch[c];
-                if (kl > 0.0f) {
-                    lp_y[c] = fm_flush(lp_y[c] + kl * (x - lp_y[c]));
-                    x = lp_y[c];
+                if (f_lp > 0.0f) {
+                    float y = svf_step(lp_s[c], x, f_lp, kq_lp, 0);
+                    x += lpmix * (y - x);
                 }
-                if (kh > 0.0f) {
-                    hp_z[c] = fm_flush(hp_z[c] + kh * (x - hp_z[c]));
-                    x -= hp_z[c];
+                if (f_hp > 0.0f) {
+                    float y = svf_step(hp_s[c], x, f_hp, kq_hp, 1);
+                    x += hpmix * (y - x);
                 }
                 if (sf > 0.0f) {
-                    float high, y;
                     sv_low[c] = fm_flush(sv_low[c] + sf * sv_band[c]);
-                    high = x - sv_low[c] - sq * sv_band[c];
-                    sv_band[c] = fm_flush(sv_band[c] + sf * high);
-                    y = sv_low[c];
-                    x += aSW * (y - x);
-                    if (x > 1.5f) x = 1.5f;
-                    else if (x < -1.5f) x = -1.5f;
+                    {
+                        float high = x - sv_low[c] - sq * sv_band[c];
+                        sv_band[c] = fm_flush(sv_band[c] + sf * high);
+                    }
+                    x += aSW * swmix * (sv_low[c] - x);
+                    x = fm_clampf(x, -1.5f, 1.5f);
                 }
-                if (pa != 0.0f) {
+                if (pa[c] != 0.0f) {
                     float in = x + pfb * ph_fb[c], y = in;
                     int s;
-                    for (s = 0; s < 4; s++) {
-                        float o = pa * y + ph_z[c][s];
-                        ph_z[c][s] = fm_flush(y - pa * o);
+                    for (s = 0; s < 6; s++) {
+                        float o = pa[c] * y + ph_z[c][s];
+                        ph_z[c][s] = fm_flush(y - pa[c] * o);
                         y = o;
                     }
                     ph_fb[c] = fm_flush(y);
-                    x += aPH * 0.5f * (y - x);
+                    x += aPH * pmix * 0.5f * (y - x);
+                    x = fm_clampf(x, -1.5f, 1.5f);
                 }
-                *ch[c] = x * g;
+                *ch[c] = x * g * rg;
             }
         }
     }
