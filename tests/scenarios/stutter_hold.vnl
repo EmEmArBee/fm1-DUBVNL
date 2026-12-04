@@ -1,90 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# G5 held: the whole mix stutters (engine/sthold.c). The first song is at 81 BPM (a 16th 185 ms, a beat 741 ms, a bar
-# 2963 ms). Held for about 2 bars: "STUTTER" said as it goes down, the catch on the next 16th, an 8th repeated, then a
-# step faster on each beat line (16th, 32nd, 64th, where it stays); let go, live on the next 16th. G5 is never lit (its
-# LED doesn't work on the hardware). A tap queues nothing (the moves at the section's end are F#3's and K3's). A complex
-# stutter queued with F#3 (tests/scenarios/stutter.vnl's song: the intro's last bar, bar 8, from 0: 7) that a hold
-# keeps from its catch waits for the next section's last bar (bar 16, from 0: 15). Stopped, G5 does nothing.
+# DUB/VNL: VNL-1's held stutter on the top white key (G5, engine/sthold.c) is out of the way here; the FX mode's STUTTER
+# (a key of its own, with K1-K4) replaces it (tests/scenarios/dub.vnl). The top key does nothing outside the FX mode:
+# no stutter caught, none said, no light.
 listen
 wait 1400
 tap PLAY
 wait 3900
 expect playing 1
 key 26 down
-wait 30
-said STUTTER
-wait 250
-expect hold 0
-expect hold_in 0
-expect key_lit <67108864
-# the 8th's first step on the first beat line once it has repeated whole (4-7 16ths), then a beat each
-wait 6000
-expect hold 3
-expect hold_1 >3
-expect hold_1 <8
-expect hold_2 4
-expect hold_3 4
-expect hold_offbeat 0
-key 26 up
-wait 250
+wait 1500
 expect hold -1
-expect hold_out 0
 expect key_lit <67108864
-said_none
-# a short hold (about a beat): the catch, the 8th repeated, live again
-wait 2000
-key 26 down
-wait 700
-expect hold 0
 key 26 up
-wait 250
+wait 500
 expect hold -1
-expect hold_out 0
-# a tap: no move queued
 tapkey 26
 wait 300
 expect move 0
-expect key_blink 0
 expect hold -1
-# F#3 twice: a complex stutter, for the intro's last bar
-tapkey 1
-tapkey 1
-said END STUTTER COMPLEX
-expect move 4
-expect move_at 7
-# held over that bar (22.2-25.2 s): from its 4th 16th into the next bar
-wait 7510
-expect bar 7
-expect stutter_fig >2
-key 26 down
-wait 2700
-expect bar 8
-expect hold >1
-expect move 4
-expect stutter_bar -1
-key 26 up
-wait 250
-expect hold -1
-# queued again: it lands on the next section's last bar (bar 16, from 0: 15; about 45.9-48.9 s)
-expect move_at 15
-wait 20600
-expect bar 15
-expect stutter_bar 15
-expect stutter_fig >2
-wait 2200
-expect stuttering 1
-wait 1000
-expect bar 16
-expect move 0
-# stopped: nothing
-tap PLAY
-wait 200
-expect playing 0
-said STOP
-key 26 down
-wait 400
-expect hold -1
-expect key_lit <67108864
-said_none
-key 26 up
-wait 100

@@ -12,7 +12,7 @@
 
 /* the drop-in effects, in the order of their names */
 enum { DFX_THROW, DFX_TIME, DFX_SWELL, DFX_REVERB, DFX_WASH, DFX_FREEZE, DFX_LOWPASS, DFX_HIGHPASS, DFX_SWEEP,
-       DFX_PHASER, DFX_GATE, DFX_DROP, DFX_STUTTER, DFX_ROLL, DFX_TAPESTOP, DFX_N };
+       DFX_PHASER, DFX_GATE, DFX_DROP, DFX_STUTTER, DFX_ROLL, DFX_TAPESTOP, DFX_CRUSH, DFX_REVERSE, DFX_SIREN, DFX_N };
 extern const char *const DFX_NAME[DFX_N];
 
 /* what the wet loop (fx.c) asks each block: 1 / 0 values when nothing is engaged */
@@ -36,6 +36,29 @@ void dubfx_wet(dubfx_wet_t *w);
 void dubfx_block(float *l, float *r, uint32_t n);
 void dubfx_step(float s16, int st);
 unsigned dubfx_drop_mask(void);              /* the role bits (V_*) Drop mutes now, 0 when it is not held */
+
+/* the DUB siren: an oscillator with a pitch that rises while the key is held and falls when it is let go, an LFO, a
+   filter and sends into the delay and the reverb. Added to the music before the lo-fi chain's wet step (voices.c), so
+   the DUB delay and reverb catch it. Four pages of four values; the FX page's SIREN shows four of them. */
+enum { SIW_SINE, SIW_SQUARE, SIW_TRIANGLE, SIW_SAW, SIW_ISAW, SIW_NOISE, SIW_N };
+enum { SIP_OSC, SIP_LFO, SIP_ENV, SIP_SEND, SIP_N };
+extern const char *const SIW_NAME[SIW_N];
+extern const char *const SIP_NAME[SIP_N];
+void dubfx_siren(float *m, uint32_t n);
+void dubfx_siren_key(int wave, int on);       /* a waveform's key down / up (the siren's own gate) */
+int dubfx_siren_wave(void);
+int dubfx_siren_active(void);                 /* sounding now (the key held, or still dying away) */
+void dubfx_siren_knob(int page, int k, int detents);
+int dubfx_siren_val(int page, int k);         /* 0..100 */
+const char *dubfx_siren_label(int page, int k);
+int dubfx_siren_text(int page, int k, char *out, int max);
+
+/* the REC pedalboard's stages: a pedal's bypass (the chain's order is the engine's, not the panel's) */
+enum { PD_NOISE, PD_FILTERS, PD_MUD, PD_COMP, PD_GLUE, PD_CHORUS, PD_DELAY, PD_REVERB, PD_N };
+void dubfx_pedal_set(int pedal, int on);
+int dubfx_pedal_is_on(int pedal);
+unsigned dubfx_stage_off(void);              /* VX_OFF_* bits for the stages bypassed (app.c's C_AB adds them) */
+int dubfx_plate_off(void);                   /* the reverb pedal's bypass, for fx_ab */
 
 /* the panel's (ui/dubui.c, the main loop) */
 void dubfx_init(void);

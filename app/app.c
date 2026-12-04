@@ -308,6 +308,17 @@ static uint32_t kit_wait;                /* samples the song has held them */
 static uint8_t kit_hold;
 static unsigned mute_user;               /* the listener's mutes (C_MUTE) */
 static void mutes_apply(void) { vx_mute(mute_user | (kit_hold ? HOLD_BUSES : 0u) | dubfx_drop_mask()); }
+
+/* the A/B switches' stages and DUB/VNL's pedalboard's bypasses together (the render's: vx_fx_off reassigns voices) */
+static int ab_last_a, ab_last_b;
+static void ab_apply(void)
+{
+    int a = ab_last_a, b = ab_last_b;
+    vx_fx_off((b & AB_CHODLY ? VX_OFF_CHORUS | VX_OFF_DELAY : 0u) | (b & AB_FULLRATE ? VX_OFF_HALF : 0u) |
+              (a & AB2_FILTERS ? VX_OFF_FILTERS : 0u) | (a & AB2_COMP ? VX_OFF_COMP : 0u) |
+              (a & AB2_GLUE ? VX_OFF_GLUE : 0u) | (a & AB2_MUD ? VX_OFF_MUD : 0u) | dubfx_stage_off());
+    fx_ab((b & AB_PLATE) != 0 || dubfx_plate_off(), (a & AB2_BED) != 0);
+}
 #endif
 
 /* the drum lanes: the shipped kit's (song.kit_preset), or none (the song's own kit); a modeled machine's whose voices
@@ -978,6 +989,8 @@ static void command(uint32_t c)
     } else if (op == C_DUB) {            /* DUB/VNL: Drop held or let go; the noise key */
         if (a == 1)
             fx_dub_noise(b);
+        else if (a == 2)
+            ab_apply();                  /* a pedal of the REC pedalboard switched */
         else
             mutes_apply();
     } else if (op == C_SOLO) {
@@ -985,10 +998,9 @@ static void command(uint32_t c)
     } else if (op == C_LEVEL) {
         vx_level_set(a, b);
     } else if (op == C_AB) {            /* the A/B switches' mix stages (the render's: vx_fx_off reassigns voices) */
-        vx_fx_off((b & AB_CHODLY ? VX_OFF_CHORUS | VX_OFF_DELAY : 0u) | (b & AB_FULLRATE ? VX_OFF_HALF : 0u) |
-                  (a & AB2_FILTERS ? VX_OFF_FILTERS : 0u) | (a & AB2_COMP ? VX_OFF_COMP : 0u) |
-                  (a & AB2_GLUE ? VX_OFF_GLUE : 0u) | (a & AB2_MUD ? VX_OFF_MUD : 0u));
-        fx_ab((b & AB_PLATE) != 0, (a & AB2_BED) != 0);
+        ab_last_a = a;
+        ab_last_b = b;
+        ab_apply();
     } else if (op == C_ROW && rs == RS_SONG && song.state == SS_PLAYING && a < ROW_N) {
         int16_t rows[ROW_N];             /* the rhythm row is the comp's or the strum patterns' */
         ui_song_rows(&song.roll, rows);

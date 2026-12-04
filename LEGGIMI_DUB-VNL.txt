@@ -1,25 +1,24 @@
-DUB/VNL - aggiornamento (secondo zip)
-=====================================
-
-Decomprimi sopra il fork (stessi percorsi). NON c'e' app/fm1.toml: il tuo resta com'e'.
+DUB/VNL - terzo zip
+===================
+Decomprimi sopra il fork (stessi percorsi). Non c'e' app/fm1.toml: il tuo resta com'e'.
 
 NOVITA'
-- STUTTER (statico: slice presa a una 16ª e ripetuta uguale), ROLL (la slice si dimezza fino a 1/64, master in crescendo),
-  TAPE STOP (rallenta fino a fermarsi finche' tieni, riparte al rilascio). Il G5 di VNL (stutter dinamico) resta com'era.
-- Tasti nuovi (neri): SOL# = STUTTER, LA# = ROLL, DO# (secondo gruppo) = TAPE STOP. Liberi: RE# (secondo gruppo) e FA# alto.
-  Nota: i neri nel gruppo "G# A#" in cima a SOL#/LA# del DUB sono altri (SOL#/LA# bassi = Delay/Reverb DUB, fuori dalla modalita' FX).
-- KNOB 1-4 tenendo premuto un effetto: scolpiscono QUELL'effetto (la schermata mostra i 4 nomi e valori). Tabella in DUB-VNL.md.
-  Senza effetto tenuto in modalita' FX i knob mostrano solo un suggerimento.
-- PHASER (6 stadi stereo, feedback), FREEZE (riempie il riverbero per un attimo poi lo lascia suonare), TIME (delay piu'
-  veloce con send e feedback, il pitch "scivola") ora si sentono nettamente; WASH/REVERB/SWELL un po' meno invadenti.
-- LOWPASS/HIGHPASS ora a 2 poli con risonanza.
-- Mixer: lo scalino piu' basso (-12) ora e' silenzio vero (restano solo le code di delay/reverb che si spengono); le ear candy del
-  lead seguono il livello del lead.
-- Suggerimento della schermata ARP corretto ("ENV MIXER"); anche quello delle schermate Sections/Parts.
+- Stutter nativo di VNL-1 (tasto bianco piu' alto, G5) nascosto: fuori dalla modalita' FX non fa niente. Resta lo STUTTER
+  della pagina FX, con i parametri.
+- Tre effetti nuovi in modalita' FX: CRUSH (RE# alto), REVERSE (FA# alto), SIREN (tasto bianco piu' alto).
+- LFO = DUB SIREN: sei forme d'onda sui neri FA#, SOL#, LA# centrali e DO#, RE#(MIb), FA# alti (sine, square, triangle, saw,
+  inverted saw, noise). Tenuto premuto il tasto suona; il pitch sale mentre tieni e cade al rilascio. SELECT cambia pagina
+  (OSC, LFO, ENV/FILTER, SEND), K1-K4 i valori. La sirena entra prima di delay e reverb: DUB delay e reverb (SOL#/LA# bassi) la prendono.
+  Nella pagina FX il SIREN ha 4 parametri essenziali: pitch, fall, LFO rate, level.
+- REC TENUTO 0,6 s = PEDALIERA con la catena effetti a "pedalini": NOISE, FILTERS, MUD, COMP, GLUE / CHORUS, DELAY, REVERB,
+  DUB DLY, DUB REV. I primi dieci tasti bianchi (FA ... LA) accendono/bypassano i pedali, SELECT sposta la selezione, K1-K4
+  modificano i pedali DUB. Un TOCCO di REC fa quello di prima (lista Saved di VNL-1): REC non era libero, serviva li'.
 
-VERIFICATO (simulatore host, non sul dispositivo): tutti gli effetti cambiano il suono in modo misurabile (differenza dal
-brano tra -7 e +8 dB), tape stop va a silenzio in ~0,5 s e riparte pulito, freeze regge, roll/stutter ripetono; con tutto
-spento l'audio resta identico bit per bit a VNL-1. Scenari di test aggiornati (dub.vnl). I 5 test rossi sono quelli che
-erano gia' rotti su Linux (non toccati da me).
-NON VERIFICATO: build per il dispositivo e suono sull'FM-1 (CPU/RAM: tape stop, stutter e roll riusano il buffer dello stutter,
-nessuna RAM in piu'; fase PHASER/SWEEP/filtri 2 poli costano CPU solo quando tenuti premuti).
+LIMITE CHE TI DEVO DIRE: l'ORDINE dei pedali non e' modificabile. Nel motore ogni stadio gira a un sample rate diverso
+(chorus, delay a 7 kHz, riverbero a 11 kHz) e condivide i send: spostarli e' una riscrittura della catena che non posso
+provare senza l'hardware. Ho fatto la parte sicura: vedere lo schema e attivare/bypassare ogni stadio.
+
+CAMBIATI I TEST: stutter_hold.vnl ora verifica che G5 non faccia nulla; dub.vnl copre LFO, REC, crush, reverse, siren.
+VERIFICATO (simulatore host): crush, reverse e siren si sentono (differenza dal brano -4, 0, +11/+14 dB), schermate ok,
+audio identico bit per bit a VNL-1 con tutto spento. 5 test restano rossi come prima (errori di compilazione su Linux).
+NON VERIFICATO: build per il dispositivo e suono sull'FM-1.

@@ -20,11 +20,11 @@ a DUB delay and a DUB reverb. Firmware identity `FM-1_95`. With nothing held and
 | K1-K4, FX mode, an effect held | that effect's four values (below) |
 
 The mixer keys F G A B C (drums, bass, accompaniment, lead, pad) keep muting (tap) and soloing (hold) on every screen.
-F# (the end-of-section move) and G5 (the held stutter) are as in VNL-1 and work in the FX mode too.
+F# (the end-of-section move) is as in VNL-1 and works in the FX mode too.
 
 ### The effects (FX mode)
 
-Keys from E (MI): the white keys E F G A B C D E F, then the black keys C# D# F# G# A# C#. D# (second group) and F# (top) are free.
+Keys from E (MI): the white keys E F G A B C D E F, then the black keys C# D# F# G# A# C# D# F#, and the top white key.
 Hold an effect and turn K1-K4: they shape that effect (the screen shows the four names and values).
 
 | Key | Effect | K1 | K2 | K3 | K4 |
@@ -44,11 +44,37 @@ Hold an effect and turn K1-K4: they shape that effect (the screen shows the four
 | G# (2nd) | STUTTER (a slice caught at a 16th and repeated, fixed) | length 1/8-1/32 | tone | | |
 | A# (2nd) | ROLL (the slice halves down to a 64th while the master swells) | start length | ramp | crescendo | tone |
 | C# (2nd) | TAPESTOP (slows to a stop while held, spins up on release) | stop time | start time | curve | |
+| D# (2nd) | CRUSH (bit and sample-rate reduction) | bits | rate | mix | drive |
+| F# (top) | REVERSE (a slice caught and played backwards) | length 1/16-1/4 | tone | | |
+| top white key | SIREN (the DUB siren, its last waveform) | pitch | fall | LFO rate | level |
 
 LOWPASS, HIGHPASS and SWEEP can be aimed at one part: hold the effect key, then hold a mixer key with it (F drums, G bass,
 A accompaniment, B lead, C pad); let go of the mixer key and it goes back to the master. The other effects always act on the
-master. G5 (VNL-1's own dynamic stutter) works as before; Stutter, Roll and Tape stop share the stutter's buffer, so they
-wait for each other.
+master. VNL-1's own held stutter (the top white key, G5) is out of the way outside the FX mode: STUTTER replaces it. Stutter,
+Roll, Reverse and Tape stop share the stutter's buffer, so they wait for each other.
+
+### The DUB siren (LFO)
+
+LFO opens the siren: six black keys play its waveforms while held (F#, G#, A# of the middle group, C#, D#, F# of the top): sine,
+square, triangle, saw, inverted saw, white noise (a noise low-passed by the siren's pitch). The pitch rises while the key is held
+and falls when it is let go. SELECT turns four pages, K1-K4 their values:
+
+| Page | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- |
+| OSC | pitch | rise | fall | level |
+| LFO | rate | depth | shape (sine, triangle, square, saw) | tremolo |
+| ENV / FILTER | attack | release | cutoff | resonance |
+| SEND | delay | reverb | drive | |
+
+The siren joins the music before the lo-fi chain's wet step, so the DUB delay and reverb (and its own sends) catch it. In the FX
+mode the top white key plays it with four essential values (pitch, fall, LFO rate, level).
+
+### The pedalboard (REC held)
+
+REC held 0.6 s opens the chain's stages as pedals: NOISE, FILTERS, MUD, COMP, GLUE (first row); CHORUS, DELAY, REVERB, DUB DLY, DUB
+REV (second row). The first ten white keys (F to A) switch the pedals on and bypass; SELECT moves the selection; K1-K4 edit the DUB
+pedals. A tap of REC is VNL-1's own (the Saved list). The order of the stages is the engine's: each runs at its own rate and shares
+the sends, so it cannot be changed from the panel.
 
 ### The DUB delay and reverb
 

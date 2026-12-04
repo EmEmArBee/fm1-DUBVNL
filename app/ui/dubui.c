@@ -1,35 +1,49 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* DUB/VNL's panel: the FX mode, the DUB delay and reverb keys, the noise key, the FX screen. Part of the unity build
-   (app.c includes it after nav.c, render.c and the command queue); nav.c calls dubui_key, dubui_button and dubui_press
-   first, and each returns 1 when it took the control.
+/* DUB/VNL's panel: the FX mode, the LFO mode (the DUB siren), the REC mode (the pedalboard), the DUB delay and reverb
+   keys, the noise key. Part of the unity build (app.c includes it after nav.c, render.c and the command queue); nav.c
+   calls dubui_key, dubui_button and dubui_press first, and each returns 1 when it took the control.
 
    ENV  the Mixer (it was FX's in VNL-1)
-   FX   the FX mode on / off: the keys play the drop-in effects while held; K1-K4 the effects' tone
-   keys in the FX mode  E F G A B C D E F (the white keys from MI) and C# D# F# (the black keys): the twelve effects.
-                        An effect held with a mixer key (F G A B C): LowPass, HighPass, Sweep on that part only
-   G# (any screen)  the DUB delay, A# the DUB reverb: a tap on / off, held 0.5 s: the knobs go to it
+   FX   the FX mode: eighteen effects played on the keys while held; hold one and K1-K4 shape it
+   LFO  the DUB siren: six black keys play its waveforms; SELECT turns its four pages, K1-K4 their values
+   REC  held 0.6 s: the pedalboard, the chain's stages as pedals, the first ten white keys switch them; K1-K4 on the DUB
+        pedals. A tap of REC is VNL-1's own (the Saved list)
+   G# (any screen)  the DUB delay on / off; A# the DUB reverb. Held 0.5 s: the knobs go to it
    D (any screen)   the noise (the bed) muted / back
-   K1-K4 (any screen, a DUB on) the DUB's four values: delay time, feedback, tone, send; reverb decay, damping, send,
-                        level. With both on, the knobs follow the last one touched */
+   The top white key (VNL-1's held stutter, G5) does nothing outside the FX mode: the FX mode's STUTTER is better. */
 #include "fastmath.h"
 #define DU_LONG_MS 500u
-enum { DU_DELAY_KEY = 3, DU_REVERB_KEY = 5, DU_NOISE_KEY = 9 };
+#define DU_REC_LONG_MS 600u                  /* REC held this long opens the pedalboard */
+enum { DU_DELAY_KEY = 3, DU_REVERB_KEY = 5, DU_NOISE_KEY = 9, DU_TOP_KEY = 26 };
 enum { DU_FOCUS_NONE, DU_FOCUS_DELAY, DU_FOCUS_REVERB };
+enum { DU_PEDALS = 10 };                /* the eight stages (PD_*), then the DUB delay and the DUB reverb */
 
-static uint8_t du_fx;                 /* the FX mode */
-static uint8_t du_focus;              /* who has the knobs */
-static uint8_t du_noise;              /* the noise key's mute */
-static uint32_t du_t[UI_KEYS];        /* when G# / A# went down */
-static uint32_t du_keys;              /* effect keys down (bit key) */
-static uint32_t du_aim;               /* mixer keys taken as a bus aim (bit key) */
-static int du_last = -1;              /* the effect pressed last and still held: the knobs shape it */
+static uint8_t du_fx, du_lfo, du_rec;   /* the three modes, one at a time */
+static uint8_t du_focus;                /* who has the knobs */
+static uint8_t du_noise;                /* the noise key's mute */
+static uint8_t du_page;                 /* the siren's page */
+static uint8_t du_pedal;                /* the pedalboard's selected pedal */
+static uint32_t du_t[UI_KEYS];          /* when G# / A# went down */
+static uint32_t du_rec_t;               /* when REC went down */
+static uint8_t du_rec_eat;              /* REC's let-go to swallow after it left the pedalboard */
+static uint32_t du_keys;                /* effect keys down (bit key) */
+static uint32_t du_aim;                 /* mixer keys taken as a bus aim (bit key) */
+static int du_last = -1;                /* the effect pressed last and still held: the knobs shape it */
 static uint32_t du_sig = 1, du_last_id = 0xFFFFFFFFu;
 
 /* the effect each key plays in the FX mode, plus one (0: none) */
 static const int8_t DU_KEYFX[UI_KEYS] = {
     [8] = DFX_PHASER + 1, [10] = DFX_GATE + 1, [11] = DFX_THROW + 1, [12] = DFX_TIME + 1, [13] = DFX_DROP + 1,
-    [14] = DFX_SWELL + 1, [15] = DFX_STUTTER + 1, [16] = DFX_REVERB + 1, [17] = DFX_ROLL + 1, [18] = DFX_WASH + 1, [19] = DFX_FREEZE + 1, [20] = DFX_TAPESTOP + 1,
-    [21] = DFX_LOWPASS + 1, [23] = DFX_HIGHPASS + 1, [24] = DFX_SWEEP + 1};
+    [14] = DFX_SWELL + 1, [15] = DFX_STUTTER + 1, [16] = DFX_REVERB + 1, [17] = DFX_ROLL + 1, [18] = DFX_WASH + 1,
+    [19] = DFX_FREEZE + 1, [20] = DFX_TAPESTOP + 1, [21] = DFX_LOWPASS + 1, [22] = DFX_CRUSH + 1,
+    [23] = DFX_HIGHPASS + 1, [24] = DFX_SWEEP + 1, [25] = DFX_REVERSE + 1, [26] = DFX_SIREN + 1};
+/* the siren's waveform each key plays in the LFO mode, plus one: F#, G#, A# of the middle group, C#, D#, F# of the top */
+static const int8_t DU_KEYWAVE[UI_KEYS] = {[13] = SIW_SINE + 1, [15] = SIW_SQUARE + 1, [17] = SIW_TRIANGLE + 1,
+                                           [20] = SIW_SAW + 1, [22] = SIW_ISAW + 1, [25] = SIW_NOISE + 1};
+/* the first ten white keys (F G A B C D E F G A) are the pedals, left to right */
+static const int8_t DU_PEDALKEY[DU_PEDALS] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16};
+static const char *const DU_PEDAL_NAME[DU_PEDALS] = {"NOISE", "FILTERS", "MUD", "COMP", "GLUE", "CHORUS", "DELAY", "REVERB",
+                                                     "DUB DLY", "DUB REV"};
 
 /* the mixer keys (F G A B C) as role bits */
 static unsigned du_roles_of(int key)
@@ -76,20 +90,24 @@ static void du_release_all(void)
     int drop = dubfx_held() >> DFX_DROP & 1;
     for (fx = 0; fx < DFX_N; fx++)
         dubfx_hold(fx, 0);
+    dubfx_siren_key(-1, 0);
     du_keys = du_aim = 0;
     du_last = -1;
     dubfx_aim(0);
     if (drop) post(C_DUB, 0, 0);
 }
 
-static void du_set_fx(ui_nav_t *n, int on)
+/* the modes: one at a time; leaving the FX mode lets every effect go, leaving the LFO mode the siren */
+static void du_modes(int fx, int lfo, int rec)
 {
-    (void)n;
-    if (on == du_fx) return;
-    du_fx = (uint8_t)on;
-    if (!on) du_release_all();
+    if (du_fx && !fx) du_release_all();
+    if (du_lfo && !lfo) dubfx_siren_key(-1, 0);
+    du_fx = (uint8_t)fx;
+    du_lfo = (uint8_t)lfo;
+    du_rec = (uint8_t)rec;
     du_last_id = 0xFFFFFFFFu;            /* (drawn in full on entering) */
 }
+static void du_set_fx(ui_nav_t *n, int on) { (void)n; du_modes(on, 0, 0); }
 
 /* a tap on G# / A#: on / off; held: the knobs to it (on, if it was off) */
 static void du_tap(ui_nav_t *n, int which, int lng)
@@ -116,11 +134,58 @@ static int du_key_is_mute(ui_nav_t *n, int key)
     return ai && UI_ACTIONS[ai].kind == UA_MUTE;
 }
 
+static int du_pedal_on(int p)
+{
+    if (p == 0) return !du_noise;
+    if (p == 8) return dubfx_delay_is_on();
+    if (p == 9) return dubfx_reverb_is_on();
+    return dubfx_pedal_is_on(p);
+}
+
+/* a pedal switched: the stages are the engine's own bypasses (app.c's ab_apply), the noise the noise key's mute */
+static void du_pedal_toggle(ui_nav_t *n, int p)
+{
+    int on = !du_pedal_on(p);
+    if (p == 0) {
+        du_noise = (uint8_t)!on;
+        post(C_DUB, 1, du_noise);
+    } else if (p == 8) {
+        dubfx_delay(on);
+        if (on) du_focus = DU_FOCUS_DELAY;
+        else if (du_focus == DU_FOCUS_DELAY) du_focus = (uint8_t)(dubfx_reverb_is_on() ? DU_FOCUS_REVERB : DU_FOCUS_NONE);
+    } else if (p == 9) {
+        dubfx_reverb(on);
+        if (on) du_focus = DU_FOCUS_REVERB;
+        else if (du_focus == DU_FOCUS_REVERB) du_focus = (uint8_t)(dubfx_delay_is_on() ? DU_FOCUS_DELAY : DU_FOCUS_NONE);
+    } else {
+        dubfx_pedal_set(p, on);
+        post(C_DUB, 2, 0);
+    }
+    say(n, DU_PEDAL_NAME[p], on ? "ON" : "BYPASS");
+}
+
 static int dubui_key(ui_nav_t *n, int key, int down, uint32_t ms)
 {
     int fxk;
     if (key < 0 || key >= UI_KEYS) return 0;
     n->now = ms;
+    if (du_rec) {                                               /* the pedalboard: the first ten white keys are its pedals */
+        int p;
+        for (p = 0; p < DU_PEDALS; p++)
+            if (DU_PEDALKEY[p] == key) {
+                if (down) {
+                    du_pedal = (uint8_t)p;
+                    du_pedal_toggle(n, p);
+                }
+                return 1;
+            }
+    }
+    if (du_lfo && DU_KEYWAVE[key]) {                            /* the siren: a waveform while its key is held */
+        dubfx_siren_key(DU_KEYWAVE[key] - 1, down);
+        if (down) say(n, "DUB SIREN", SIW_NAME[DU_KEYWAVE[key] - 1]);
+        return 1;
+    }
+    if (key == DU_TOP_KEY && !du_fx) return 1;                  /* VNL-1's held stutter: out of the way (FX has STUTTER) */
     if (key == DU_DELAY_KEY || key == DU_REVERB_KEY) {          /* any screen */
         if (down) du_t[key] = ms;
         else du_tap(n, key == DU_DELAY_KEY ? DU_FOCUS_DELAY : DU_FOCUS_REVERB, ms - du_t[key] >= DU_LONG_MS);
@@ -167,6 +232,7 @@ static int dubui_key(ui_nav_t *n, int key, int down, uint32_t ms)
             }
         }
         dubfx_hold(fx, down);
+        if (fx == DFX_SIREN) dubfx_siren_key(-1, down);         /* (the waveform it last had in the LFO mode) */
         if (fx == DFX_DROP) post(C_DUB, 0, 0);
         return 1;
     }
@@ -177,29 +243,100 @@ static int dubui_button(ui_nav_t *n, int button, int down, uint32_t ms)
 {
     n->now = ms;
     if (button == B_FX) {                                       /* the FX mode */
-        if (down) du_set_fx(n, !du_fx);
+        if (down) du_modes(!du_fx, 0, 0);
+        return 1;
+    }
+    if (button == B_LFO) {                                      /* the DUB siren */
+        if (down) du_modes(0, !du_lfo, 0);
+        return 1;
+    }
+    if (button == B_REC) {                                      /* the pedalboard: REC held; a tap is VNL-1's Saved list */
+        if (du_rec) {                                           /* in it, REC leaves it */
+            if (down) {
+                du_modes(0, 0, 0);
+                du_rec_eat = 1;
+            }
+            return 1;
+        }
+        if (!down && du_rec_eat) {                              /* (the let-go of the press that left it) */
+            du_rec_eat = 0;
+            return 1;
+        }
+        if (down) {
+            du_rec_t = ms;
+        } else if (ms - du_rec_t >= DU_REC_LONG_MS) {
+            du_modes(0, 0, 1);
+        } else {                                                /* a tap: what REC always did, down and up in one */
+            hold(n, UI_KEYS + B_REC, UI_CTL_BUTTON(B_REC), 1, ms);
+            hold(n, UI_KEYS + B_REC, UI_CTL_BUTTON(B_REC), 0, ms);
+        }
         return 1;
     }
     if (button == B_ENV) {                                      /* the Mixer: what FX did in VNL-1 */
-        if (down) du_set_fx(n, 0);
+        if (down) du_modes(0, 0, 0);
         hold(n, UI_KEYS + B_FX, UI_CTL_BUTTON(B_FX), down, ms);
         return 1;
     }
-    if (down && du_fx &&
-        (button == B_HOME || button == B_SEL || button == B_ARP || button == B_GLO || button == B_EDIT || button == B_LFO))
-        du_set_fx(n, 0);                                        /* a way out: the screen it asks for follows */
+    if (down && (du_fx || du_lfo || du_rec) &&
+        (button == B_HOME || button == B_SEL || button == B_ARP || button == B_GLO || button == B_EDIT))
+        du_modes(0, 0, 0);                                      /* a way out: the screen it asks for follows */
     return 0;
 }
 
 static const char *const DU_DL_NAME[4] = {"DLY TIME", "DLY FEEDBACK", "DLY TONE", "DLY SEND"};
 static const char *const DU_RV_NAME[4] = {"REV DECAY", "REV DAMPING", "REV SEND", "REV LEVEL"};
 
+static void du_dub_knob(ui_nav_t *n, int which, int k, int detents)
+{
+    char t[UI_MSG];
+    t[0] = 0;
+    if (which == DU_FOCUS_DELAY) {
+        dubfx_delay_knob(k, detents);
+        if (k == 0) {   /* the time in ms: 60 ms * 2^(4.17 p / 100) */
+            du_itoa(t, (int)(60.0f * fm_exp2f(4.17f * (float)dubfx_delay_val(0) / 100.0f)));
+            du_cat(t, " MS", UI_MSG);
+        } else {
+            du_itoa(t, dubfx_delay_val(k));
+            du_cat(t, k == 1 ? " %" : "", UI_MSG);
+        }
+        say(n, DU_DL_NAME[k], t);
+    } else {
+        dubfx_reverb_knob(k, detents);
+        du_itoa(t, dubfx_reverb_val(k));
+        say(n, DU_RV_NAME[k], t);
+    }
+}
+
 static int dubui_press(ui_nav_t *n, int control, int detents)
 {
     int k = control - UI_CTL_KNOB(0);
     char t[UI_MSG], head[UI_MSG];
+    if (control == UI_CTL_ENCODER(EN_SELECT) && detents && (du_lfo || du_rec)) {   /* SELECT: the siren's page, the pedal */
+        if (du_lfo) {
+            du_page = (uint8_t)((du_page + SIP_N + (detents > 0 ? 1 : SIP_N - 1)) % SIP_N);
+            say(n, "DUB SIREN", SIP_NAME[du_page]);
+        } else {
+            du_pedal = (uint8_t)((du_pedal + DU_PEDALS + (detents > 0 ? 1 : DU_PEDALS - 1)) % DU_PEDALS);
+            say(n, DU_PEDAL_NAME[du_pedal], du_pedal_on(du_pedal) ? "ON" : "BYPASS");
+        }
+        du_last_id = 0xFFFFFFFFu;
+        return 1;
+    }
     if (k < 0 || k > 3 || !detents) return 0;
     t[0] = head[0] = 0;
+    if (du_lfo) {                                               /* the siren's four values of the page */
+        const char *lb = dubfx_siren_label(du_page, k);
+        if (!lb) { say(n, "DUB SIREN", "NOT USED"); return 1; }
+        dubfx_siren_knob(du_page, k, detents);
+        dubfx_siren_text(du_page, k, t, UI_MSG);
+        say(n, lb, t);
+        return 1;
+    }
+    if (du_rec) {                                               /* the DUB pedals' four values; the stages have none */
+        if (du_pedal == 8 || du_pedal == 9) du_dub_knob(n, du_pedal == 8 ? DU_FOCUS_DELAY : DU_FOCUS_REVERB, k, detents);
+        else say(n, DU_PEDAL_NAME[du_pedal], "NO KNOBS");
+        return 1;
+    }
     if (du_fx && du_last >= 0) {                                /* an effect held: its own four values */
         const char *nm = dubfx_shape_name(du_last, k);
         du_cat(head, DFX_NAME[du_last], UI_MSG);
@@ -216,24 +353,8 @@ static int dubui_press(ui_nav_t *n, int control, int detents)
         say(n, head, t);
         return 1;
     }
-    if (du_focus == DU_FOCUS_DELAY && dubfx_delay_is_on()) {
-        dubfx_delay_knob(k, detents);
-        if (k == 0) {   /* the time in ms: 60 ms * 2^(4.17 p / 100) */
-            du_itoa(t, (int)(60.0f * fm_exp2f(4.17f * (float)dubfx_delay_val(0) / 100.0f)));
-            du_cat(t, " MS", UI_MSG);
-        } else {
-            du_itoa(t, dubfx_delay_val(k));
-            du_cat(t, k == 1 ? " %" : "", UI_MSG);
-        }
-        say(n, DU_DL_NAME[k], t);
-        return 1;
-    }
-    if (du_focus == DU_FOCUS_REVERB && dubfx_reverb_is_on()) {
-        dubfx_reverb_knob(k, detents);
-        du_itoa(t, dubfx_reverb_val(k));
-        say(n, DU_RV_NAME[k], t);
-        return 1;
-    }
+    if (du_focus == DU_FOCUS_DELAY && dubfx_delay_is_on()) { du_dub_knob(n, DU_FOCUS_DELAY, k, detents); return 1; }
+    if (du_focus == DU_FOCUS_REVERB && dubfx_reverb_is_on()) { du_dub_knob(n, DU_FOCUS_REVERB, k, detents); return 1; }
     if (du_fx) {                                                /* nothing held: a hint, the knobs left alone */
         say(n, "HOLD AN EFFECT", "K1-K4 SHAPE IT");
         return 1;
@@ -241,16 +362,17 @@ static int dubui_press(ui_nav_t *n, int control, int detents)
     return 0;
 }
 
-static int dubui_active(void) { return du_fx; }
+static int dubui_active(void) { return du_fx || du_lfo || du_rec; }
 
-/* the lights: G# and A# while their DUB is on, D while the noise plays; in the FX mode FX's button and the effect keys
-   (the ones held blink) */
+/* the lights: G# and A# while their DUB is on, D while the noise plays; in the FX mode FX's button and the effect keys (the
+   ones held blink); in the LFO mode LFO's button and the six waveform keys; in the REC mode REC's button and the pedals' keys */
 static void dubui_lights(uint32_t *on, uint32_t *blink, uint32_t *btn, int sections)
 {
     int k;
     if (dubfx_delay_is_on()) *on |= 1u << DU_DELAY_KEY;
     if (dubfx_reverb_is_on()) *on |= 1u << DU_REVERB_KEY;
     if (!du_noise && !sections) *on |= 1u << DU_NOISE_KEY;
+    if (!du_fx) *on &= ~(1u << DU_TOP_KEY);                     /* (VNL-1's stutter key is out of the way) */
     if (du_fx) {
         *btn |= 1u << B_FX;
         for (k = 0; k < UI_KEYS; k++)
@@ -259,13 +381,27 @@ static void dubui_lights(uint32_t *on, uint32_t *blink, uint32_t *btn, int secti
                 if (du_keys >> k & 1u) *blink |= 1u << k;
             }
     }
+    if (du_lfo) {
+        *btn |= 1u << B_LFO;
+        for (k = 0; k < UI_KEYS; k++)
+            if (DU_KEYWAVE[k]) {
+                *on |= 1u << k;
+                if (DU_KEYWAVE[k] - 1 == dubfx_siren_wave() && dubfx_siren_active()) *blink |= 1u << k;
+            }
+    }
+    if (du_rec) {
+        *btn |= 1u << B_REC;
+        for (k = 0; k < DU_PEDALS; k++)
+            if (du_pedal_on(k)) *on |= 1u << DU_PEDALKEY[k];
+            else *on &= ~(1u << DU_PEDALKEY[k]);
+    }
 }
 
-/* ------------------------------------------------------------------------------------------ the FX screen --- */
+/* ------------------------------------------------------------------------------------------------ the screens --- */
 #define DU_COLS 5
-static const uint8_t DU_GRID[15] = {DFX_THROW, DFX_TIME, DFX_SWELL, DFX_REVERB, DFX_WASH, DFX_FREEZE, DFX_LOWPASS,
+static const uint8_t DU_GRID[18] = {DFX_THROW, DFX_TIME, DFX_SWELL, DFX_REVERB, DFX_WASH, DFX_FREEZE, DFX_LOWPASS,
                                     DFX_HIGHPASS, DFX_SWEEP, DFX_PHASER, DFX_GATE, DFX_DROP, DFX_STUTTER, DFX_ROLL,
-                                    DFX_TAPESTOP};
+                                    DFX_TAPESTOP, DFX_CRUSH, DFX_REVERSE, DFX_SIREN};
 
 static void du_text_c(int32_t cx, int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
 {
@@ -287,24 +423,27 @@ static const char *du_target(char *t)
 
 static uint32_t du_signature(const ui_nav_t *n)
 {
-    uint32_t h = 2166136261u;
-    uint32_t v[16];
-    int i;
-    v[0] = (uint32_t)dubfx_held();
-    v[1] = du_roles_all();
-    v[2] = (uint32_t)(dubfx_delay_is_on() | dubfx_reverb_is_on() << 1 | du_focus << 2 | (uint32_t)(du_last + 1) << 4);
+    uint32_t h = 2166136261u, v[48];
+    int i, c = 0;
+    v[c++] = (uint32_t)dubfx_held();
+    v[c++] = du_roles_all();
+    v[c++] = (uint32_t)(dubfx_delay_is_on() | dubfx_reverb_is_on() << 1 | du_focus << 2 | (uint32_t)(du_last + 1) << 4 |
+                        du_fx << 10 | du_lfo << 11 | du_rec << 12 | du_page << 13 | du_pedal << 16 | du_noise << 20);
     for (i = 0; i < 4; i++) {
-        v[3 + i] = (uint32_t)dubfx_delay_val(i);
-        v[7 + i] = (uint32_t)dubfx_reverb_val(i);
-        v[11 + i] = (uint32_t)(du_last >= 0 ? dubfx_shape_val(du_last, i) : 0);
+        v[c++] = (uint32_t)dubfx_delay_val(i);
+        v[c++] = (uint32_t)dubfx_reverb_val(i);
+        v[c++] = (uint32_t)(du_last >= 0 ? dubfx_shape_val(du_last, i) : 0);
+        v[c++] = (uint32_t)dubfx_siren_val(du_page, i);
     }
-    v[15] = n->msg_until && n->now < n->msg_until ? n->msg_until : 0u;
-    for (i = 0; i < 16; i++)
+    for (i = 0; i < PD_N; i++) v[c++] = (uint32_t)dubfx_pedal_is_on(i);
+    v[c++] = (uint32_t)(dubfx_siren_wave() | dubfx_siren_active() << 4);
+    v[c++] = n->msg_until && n->now < n->msg_until ? n->msg_until : 0u;
+    for (i = 0; i < c; i++)
         h = (h ^ v[i]) * 16777619u;
     return h;
 }
 
-/* a band of four labelled values: the DUB delay's, the DUB reverb's, or the held effect's (title, state word) */
+/* a band of four labelled values (title, state word) */
 static void du_draw_four(int y0, int h, const char *title, const char *state, int lit, int focus,
                          const char *(*lab)(int), void (*txt)(int, char *))
 {
@@ -330,37 +469,37 @@ static void du_draw_four(int y0, int h, const char *title, const char *state, in
 static const char *du_dl_lab(int k) { static const char *const L[4] = {"TIME", "FEEDBK", "TONE", "SEND"}; return L[k]; }
 static const char *du_rv_lab(int k) { static const char *const L[4] = {"DECAY", "DAMP", "SEND", "LEVEL"}; return L[k]; }
 static const char *du_fx_lab(int k) { return dubfx_shape_name(du_last, k); }
+static const char *du_si_lab(int k) { return dubfx_siren_label(du_page, k); }
 static void du_dl_txt(int k, char *t) { du_itoa(t, dubfx_delay_val(k)); }
 static void du_rv_txt(int k, char *t) { du_itoa(t, dubfx_reverb_val(k)); }
 static void du_fx_txt(int k, char *t) { dubfx_shape_text(du_last, k, t, 16); }
+static void du_si_txt(int k, char *t) { dubfx_siren_text(du_page, k, t, 16); }
 
-/* a redraw only when something changed (the panel's state or the message) or the screen was just entered */
-static void dubui_draw(const ui_nav_t *n)
+static void du_header(const ui_nav_t *n, const char *title, const char *right, int right_lit)
 {
-    uint32_t sig = du_signature(n);
+    cv_begin(240, 34, UI_COLORS[UC_BLACK]);
+    cv_text(4, 8, &FONT_B, title, UI_COLORS[UC_WHITE]);
+    cv_text(236 - text_w(&FONT_T, right), 4, &FONT_T, right, right_lit ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);
+    if (n->msg_until && n->now < n->msg_until) {
+        cv_text(text_w(&FONT_B, title) + 14, 4, &FONT_T, n->msg[0], UI_COLORS[UC_HI]);
+        cv_text(text_w(&FONT_B, title) + 14, 18, &FONT_T, n->msg[1], UI_COLORS[UC_WHITE]);
+    }
+    ui_send(0);
+}
+
+static void du_draw_fx(const ui_nav_t *n)
+{
     int i;
     char t[24];
     uint32_t held = (uint32_t)dubfx_held();
-    if (du_last_id == 0xFFFFFFFEu && sig == du_sig) return;
-    du_last_id = 0xFFFFFFFEu;
-    du_sig = sig;
-    /* the header: the title, the target, the message */
-    cv_begin(240, 34, UI_COLORS[UC_BLACK]);
-    cv_text(4, 8, &FONT_B, "FX", UI_COLORS[UC_WHITE]);
     du_target(t);
-    cv_text(236 - text_w(&FONT_T, t), 4, &FONT_T, t, du_roles_all() ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);
-    if (n->msg_until && n->now < n->msg_until) {
-        cv_text(52, 4, &FONT_T, n->msg[0], UI_COLORS[UC_HI]);
-        cv_text(52, 18, &FONT_T, n->msg[1], UI_COLORS[UC_WHITE]);
-    }
-    ui_send(0);
-    /* the fifteen effects, five a row */
-    cv_begin(240, 98, UI_COLORS[UC_BLACK]);
-    for (i = 0; i < 15; i++) {
+    du_header(n, "FX", t, du_roles_all() != 0);
+    cv_begin(240, 98, UI_COLORS[UC_BLACK]);              /* the eighteen effects, five a row */
+    for (i = 0; i < 18; i++) {
         int fx = DU_GRID[i], col = i % DU_COLS, row = i / DU_COLS, lit = held >> fx & 1u;
-        int32_t x = 1 + col * 48, y = 2 + row * 32;
-        cv_rect(x, y, 46, 30, lit ? UI_COLORS[UC_HI] : UI_COLORS[UC_LINE]);
-        du_text_c(x + 23, y + 9, &FONT_T, DFX_NAME[fx], lit ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
+        int32_t x = 1 + col * 48, y = 1 + row * 24;
+        cv_rect(x, y, 46, 22, lit ? UI_COLORS[UC_HI] : UI_COLORS[UC_LINE]);
+        du_text_c(x + 23, y + 5, &FONT_T, DFX_NAME[fx], lit ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
     }
     ui_send(36);
     if (du_last >= 0) {                  /* an effect held: its four values take the two bands */
@@ -371,4 +510,94 @@ static void dubui_draw(const ui_nav_t *n)
         du_draw_four(188, 52, "DUB REVERB", dubfx_reverb_is_on() ? "ON" : "OFF", dubfx_reverb_is_on(),
                      du_focus == DU_FOCUS_REVERB, du_rv_lab, du_rv_txt);
     }
+}
+
+/* a waveform glyph: w columns, the wave one and a half times across */
+static void du_glyph(int wave, int32_t x0, int32_t y0, int32_t w, int32_t h, uint16_t c)
+{
+    int32_t x, py = y0 + h / 2;
+    uint32_t r = 2463534242u;
+    for (x = 0; x < w; x++) {
+        float ph = (float)x / (float)w * 1.5f, v;
+        ph -= (float)(int)ph;
+        switch (wave) {
+        case SIW_SQUARE: v = ph < 0.5f ? 0.8f : -0.8f; break;
+        case SIW_TRIANGLE: v = 4.0f * (ph < 0.5f ? ph : 1.0f - ph) - 1.0f; break;
+        case SIW_SAW: v = 2.0f * ph - 1.0f; break;
+        case SIW_ISAW: v = 1.0f - 2.0f * ph; break;
+        case SIW_NOISE: r ^= r << 13; r ^= r >> 17; r ^= r << 5; v = (float)(int32_t)r * (1.0f / 2147483648.0f); break;
+        default: v = fm_sinf(FM_TWO_PI * ph); break;
+        }
+        {
+            int32_t y = y0 + h / 2 - (int32_t)(v * (float)(h / 2 - 1));
+            if (x > 0 && (y > py + 2 || y < py - 2) && wave != SIW_NOISE)   /* (an edge: joined up) */
+                cv_rect(x0 + x, y < py ? y : py, 1, (y < py ? py - y : y - py) + 2, c);
+            else
+                cv_rect(x0 + x, y, 1, 2, c);
+            py = y;
+        }
+    }
+}
+
+static void du_draw_lfo(const ui_nav_t *n)
+{
+    static const uint8_t ORDER[6] = {SIW_SINE, SIW_SQUARE, SIW_TRIANGLE, SIW_SAW, SIW_ISAW, SIW_NOISE};
+    int i;
+    int cur = dubfx_siren_wave(), act = dubfx_siren_active();
+    du_header(n, "SIREN", SIW_NAME[cur], act);
+    cv_begin(240, 64, UI_COLORS[UC_BLACK]);              /* the six waveforms, three a row (the keys are laid the same) */
+    for (i = 0; i < 6; i++) {
+        int w = ORDER[i], col = i % 3, row = i / 3, lit = act && w == cur, sel = w == cur;
+        int32_t x = 2 + col * 79, y = 2 + row * 31;
+        cv_rect(x, y, 77, 29, lit ? UI_COLORS[UC_HI] : sel ? UI_COLORS[UC_DIM] : UI_COLORS[UC_LINE]);
+        du_glyph(w, x + 4, y + 2, 28, 25, lit ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
+        cv_text(x + 36, y + 9, &FONT_T, SIW_NAME[w], lit ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
+    }
+    ui_send(36);
+    cv_begin(240, 24, UI_COLORS[UC_BLACK]);              /* the four pages (SELECT turns them) */
+    for (i = 0; i < SIP_N; i++) {
+        int32_t x = 2 + i * 59;
+        cv_rect(x, 2, 57, 20, i == du_page ? UI_COLORS[UC_HI] : UI_COLORS[UC_LINE]);
+        du_text_c(x + 28, 6, &FONT_T, SIP_NAME[i], i == du_page ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
+    }
+    ui_send(102);
+    du_draw_four(128, 112, SIP_NAME[du_page], "K1-K4", 1, 0, du_si_lab, du_si_txt);
+}
+
+static void du_draw_rec(const ui_nav_t *n)
+{
+    int row, col;
+    char t[24];
+    t[0] = 0;
+    du_cat(t, DU_PEDAL_NAME[du_pedal], 24);
+    du_header(n, "REC", t, 1);
+    for (row = 0; row < 2; row++) {                       /* ten pedals, five a row: LED, name, footswitch */
+        cv_begin(240, 102, UI_COLORS[UC_BLACK]);
+        for (col = 0; col < 5; col++) {
+            int p = row * 5 + col, on = du_pedal_on(p), sel = p == du_pedal, dub = p >= 8;
+            int32_t x = 1 + col * 48, y = 2;
+            cv_rect(x, y, 46, 96, sel ? UI_COLORS[UC_WHITE] : UI_COLORS[UC_DIM]);
+            cv_rect(x + 2, y + 2, 42, 92, dub ? UI_COLORS[UC_LINE] : UI_COLORS[UC_GRAY]);
+            cv_rect(x + 2, y + 2, 42, 92, on ? (dub ? UI_COLORS[UC_LINE] : UI_COLORS[UC_LINE]) : UI_COLORS[UC_BLACK]);
+            cv_rect(x + 17, y + 8, 12, 5, on ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);        /* the LED */
+            cv_rect(x + 8, y + 22, 30, 3, on ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);        /* a knob's scale */
+            cv_rect(x + 20, y + 28, 6, 10, UI_COLORS[UC_WHITE]);                               /* a knob's pointer */
+            cv_rect(x + 8, y + 42, 30, 3, on ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);
+            du_text_c(x + 23, y + 52, &FONT_T, DU_PEDAL_NAME[p], UI_COLORS[UC_WHITE]);
+            cv_rect(x + 14, y + 70, 18, 18, on ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);     /* the footswitch */
+        }
+        ui_send(row == 0 ? 34 : 136);
+    }
+}
+
+/* a redraw only when something changed (the panel's state or the message) or the screen was just entered */
+static void dubui_draw(const ui_nav_t *n)
+{
+    uint32_t sig = du_signature(n);
+    if (du_last_id == 0xFFFFFFFEu && sig == du_sig) return;
+    du_last_id = 0xFFFFFFFEu;
+    du_sig = sig;
+    if (du_lfo) du_draw_lfo(n);
+    else if (du_rec) du_draw_rec(n);
+    else du_draw_fx(n);
 }

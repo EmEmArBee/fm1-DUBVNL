@@ -12,6 +12,8 @@ A fork with an FX section after GIO-1, a DUB delay and a DUB reverb (DUB-VNL.md)
 - D mutes the noise (the bed).
 - Stutter (fixed repeats), Roll (halving to a 64th with a crescendo) and Tape stop, on the stutter's buffer; K1-K4 shape the
   effect held; Phaser, Freeze and Time made clearly audible; the mixer's lowest step is silent; the ARP screen's hint fixed.
+- Crush, Reverse and the DUB siren; LFO opens the siren (six waveforms on black keys, four pages); REC held opens a pedalboard of
+  the chain's stages (bypass, DUB pedals' knobs). VNL-1's held stutter on the top white key is out of the way.
 - With nothing held and both DUBs off, the audio is bit for bit VNL-1's.
 
 ## 0.9.2 (2026-11-14)

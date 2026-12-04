@@ -2782,6 +2782,7 @@ static int st_mode;
    repeats, a one-pole (st_lpa its coefficient, 1 open: the song's own stutters never filtered) */
 static int st_hold;
 static float st_lpa = 1.0f, st_lpz;
+static uint8_t st_rev;                   /* DUB/VNL: the replay runs the slice backwards (vx_stutter_rev) */
 static uint8_t ts_state;                 /* DUB/VNL's tape stop (below) owns the stutter's buffer while it runs */
 
 void vx_stutter(int mode, uint32_t len)
@@ -2816,6 +2817,7 @@ void vx_stutter_hold(int mode, uint32_t len, float lp_hz)
 }
 
 void vx_stutter_free(void) { st_hold = 0; }
+void vx_stutter_rev(int on) { st_rev = (uint8_t)(on != 0); }
 int vx_stutter_held(void) { return st_hold; }
 
 void vx_stutter_fig(int fig, int st, float step_samples)
@@ -2938,9 +2940,10 @@ static void stutter_block(float *l, float *r, uint32_t n)
         st_k += t > st_k ? 1.0f / ST_F : t < st_k ? -1.0f / ST_F : 0.0f;
         st_k = st_k < 0.0f ? 0.0f : st_k > 1.0f ? 1.0f : st_k;
         if (st_k > 0.0f && st_mode != 1) {
-            uint32_t p = st_pos % st_len, h = p >> 1, h1 = h + 1u < st_rec ? h + 1u : h;
+            uint32_t p = st_pos % st_len, q = st_rev ? st_len - 1u - p : p, h = q >> 1,
+                     h1 = st_rev ? (h ? h - 1u : h) : (h + 1u < st_rec ? h + 1u : h);   /* (DUB/VNL: q, the slice backwards) */
             float e = 1.0f, a = (float)st_buf[h < st_rec ? h : 0] * (1.0f / 32767.0f);
-            if (p & 1u) a = 0.5f * (a + (float)st_buf[h1] * (1.0f / 32767.0f));
+            if (q & 1u) a = 0.5f * (a + (float)st_buf[h1] * (1.0f / 32767.0f));
             if ((float)p < ST_F) e = (float)p / ST_F;
             else if ((float)(st_len - p) < ST_F) e = (float)(st_len - p) / ST_F;
             y = a * e;
@@ -3031,6 +3034,7 @@ void vx_render(float *l, float *r, uint32_t n)
             pf_add(PF_BUS, t - pt);
             pt = t;
         }
+        dubfx_siren(ch_m, c);                  /* DUB/VNL: the dub siren joins the music, so the delay and reverb catch it */
         fx_process_pairs(ch_m, ch_s, t_s, t_c, t_d, c, drums_kick_env());
         for (k = 0; k < c; k++) {
             l[done + k] += ch_m[k];
