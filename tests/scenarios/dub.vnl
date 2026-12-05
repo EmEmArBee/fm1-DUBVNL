@@ -159,7 +159,11 @@ tapkey 3
 turn SELECT 1
 turn K1 4
 turn K2 4
-wait 300
+turn K3 2
+key 15 down
+wait 1200
+key 15 up
+wait 200
 shot dub-siren-page2.png
 turn SELECT 1
 turn K3 -8
@@ -177,10 +181,19 @@ wait 300
 shot dub-rec.png
 key 9 down
 key 9 up
+turn K1 6
 wait 600
 key 12 down
 key 12 up
+turn K2 6
+turn K3 -4
 wait 600
+key 0 down
+key 0 up
+turn K1 -4
+wait 400
+key 0 down
+key 0 up
 key 14 down
 key 14 up
 turn K1 5

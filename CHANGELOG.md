@@ -14,6 +14,9 @@ A fork with an FX section after GIO-1, a DUB delay and a DUB reverb (DUB-VNL.md)
   effect held; Phaser, Freeze and Time made clearly audible; the mixer's lowest step is silent; the ARP screen's hint fixed.
 - Crush, Reverse and the DUB siren; LFO opens the siren (six waveforms on black keys, four pages); REC held opens a pedalboard of
   the chain's stages (bypass, DUB pedals' knobs). VNL-1's held stutter on the top white key is out of the way.
+- The siren's LFO follows the key's waveform (or a chosen shape); Reverse's lengths are real (1/32, 1/16, 1/8, MAX); the pedals have
+  values (noise level, chorus depth, delay and reverb return, feedback, tone, decay, damping).
+- The simple home: a smaller record and four speaker cones (subs right, mids left) moving with the sound; the product name reads DUB/VNL.
 - With nothing held and both DUBs off, the audio is bit for bit VNL-1's.
 
 ## 0.9.2 (2026-11-14)

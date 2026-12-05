@@ -407,7 +407,7 @@ const char *ui_value(const ui_bag_t *b, int id, int index, char *t)
     (void)index;
     t[0] = 0;
     switch (id) {
-    case UV_APP: return "VNL-1";
+    case UV_APP: return "DUB/VNL";
     case UV_SONG: return song ? "1" : "";
     case UV_STOPPED: return s->stopped ? "1" : "";
     case UV_IDLE: return s->stopped ? "STOPPED" : "NEXT SONG";

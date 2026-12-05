@@ -24,6 +24,8 @@ typedef struct {
     float dl_send;        /* the master mix into the delay (0: only the parts' own sends) */
     float dl_send_mul;    /* the parts' sends' factor */
     float dl_glide;       /* the time's glide factor (1: VNL-1's) */
+    float dl_ret;         /* the delay's return level (the delay pedal; 1) */
+    float ch_depth;       /* the chorus's depth factor (the chorus pedal; 1) */
     float dry_duck;       /* the dry mix's gain under the reverb (Wash ducks it; 1) */
     float rv_send;        /* the master mix into the reverb */
     float rv_send_mul;
@@ -36,6 +38,11 @@ void dubfx_wet(dubfx_wet_t *w);
 void dubfx_block(float *l, float *r, uint32_t n);
 void dubfx_step(float s16, int st);
 unsigned dubfx_drop_mask(void);              /* the role bits (V_*) Drop mutes now, 0 when it is not held */
+
+/* the sound system's two meters for the home screen (ui/dubui.c's cones): the low band (the kick and the bass, under about
+   150 Hz) and the mids and highs (over about 400 Hz), 0..1, fast up and slower down; read from the main loop */
+float dubfx_meter_sub(void);
+float dubfx_meter_mid(void);
 
 /* the DUB siren: an oscillator with a pitch that rises while the key is held and falls when it is let go, an LFO, a
    filter and sends into the delay and the reverb. Added to the music before the lo-fi chain's wet step (voices.c), so
@@ -56,6 +63,9 @@ int dubfx_siren_text(int page, int k, char *out, int max);
 /* the REC pedalboard's stages: a pedal's bypass (the chain's order is the engine's, not the panel's) */
 enum { PD_NOISE, PD_FILTERS, PD_MUD, PD_COMP, PD_GLUE, PD_CHORUS, PD_DELAY, PD_REVERB, PD_N };
 void dubfx_pedal_set(int pedal, int on);
+const char *dubfx_pedal_label(int pedal, int k);        /* NULL: no such value */
+int dubfx_pedal_val(int pedal, int k);                  /* 0..100, 50 the chain's own value */
+void dubfx_pedal_knob(int pedal, int k, int detents);
 int dubfx_pedal_is_on(int pedal);
 unsigned dubfx_stage_off(void);              /* VX_OFF_* bits for the stages bypassed (app.c's C_AB adds them) */
 int dubfx_plate_off(void);                   /* the reverb pedal's bypass, for fx_ab */

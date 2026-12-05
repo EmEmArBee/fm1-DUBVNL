@@ -97,7 +97,10 @@ function compare(c, extra = "") {
   if (!c.state) { console.log(`  FAIL ${c.name}: no uistate`); ok = false; return; }
   const mk = mock(c.state);
   let same = 0;
-  for (let i = 0; i < W * H; i++) same += c.fb[i] === mk[i];
+  // DUB/VNL: the simple home's four speaker cones (app/ui/dubui.c) are the device's alone, drawn over its empty corners: those
+  // corners are not compared
+  const cone = (x, y) => c.state.screen === "now" && ((x < 48 && (y < 48 || y > 191)) || (x > 183 && (y < 57 || y > 183)));
+  for (let i = 0; i < W * H; i++) same += c.fb[i] === mk[i] || cone(i % W, (i / W) | 0);
   // nothing drawn outside the screen's bands (the device clips at a band, as the mock does)
   const screen = data.screens[c.state.screen], inBand = new Uint8Array(H);
   for (const b of screen.bands) for (let y = b.y; y < b.y + b.h; y++) inBand[y] = 1;

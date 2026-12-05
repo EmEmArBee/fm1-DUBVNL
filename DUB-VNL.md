@@ -45,7 +45,7 @@ Hold an effect and turn K1-K4: they shape that effect (the screen shows the four
 | A# (2nd) | ROLL (the slice halves down to a 64th while the master swells) | start length | ramp | crescendo | tone |
 | C# (2nd) | TAPESTOP (slows to a stop while held, spins up on release) | stop time | start time | curve | |
 | D# (2nd) | CRUSH (bit and sample-rate reduction) | bits | rate | mix | drive |
-| F# (top) | REVERSE (a slice caught and played backwards) | length 1/16-1/4 | tone | | |
+| F# (top) | REVERSE (a slice caught and played backwards) | length 1/32, 1/16, 1/8, MAX (the whole buffer, about 0.4 s) | tone | | |
 | top white key | SIREN (the DUB siren, its last waveform) | pitch | fall | LFO rate | level |
 
 LOWPASS, HIGHPASS and SWEEP can be aimed at one part: hold the effect key, then hold a mixer key with it (F drums, G bass,
@@ -62,7 +62,7 @@ and falls when it is let go. SELECT turns four pages, K1-K4 their values:
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
 | OSC | pitch | rise | fall | level |
-| LFO | rate | depth | shape (sine, triangle, square, saw) | tremolo |
+| LFO | rate | depth | shape: the key's own waveform by default (a sine wave with a sine LFO, a square with a square...), or one chosen, one a click | tremolo |
 | ENV / FILTER | attack | release | cutoff | resonance |
 | SEND | delay | reverb | drive | |
 
@@ -73,8 +73,16 @@ mode the top white key plays it with four essential values (pitch, fall, LFO rat
 
 REC held 0.6 s opens the chain's stages as pedals: NOISE, FILTERS, MUD, COMP, GLUE (first row); CHORUS, DELAY, REVERB, DUB DLY, DUB
 REV (second row). The first ten white keys (F to A) switch the pedals on and bypass; SELECT moves the selection; K1-K4 edit the DUB
-pedals. A tap of REC is VNL-1's own (the Saved list). The order of the stages is the engine's: each runs at its own rate and shares
+pedals. A tap of REC is VNL-1's own (the Saved list). Values (K1-K4, 100 % the chain's own): NOISE the mixer's texture level; CHORUS depth;
+DELAY return, feedback, tone; REVERB return, decay, damping; DUB DLY and DUB REV their four values. FILTERS, MUD, COMP and GLUE have
+none. The order of the stages is the engine's: each runs at its own rate and shares
 the sends, so it cannot be changed from the panel.
+
+### The home screen
+
+The simple home (now playing) has a smaller record and a small sound system in its corners: two subwoofer cones on the right moving
+with the kick and the bass (under about 150 Hz), two mid cones on the left moving with the mids and highs (over about 400 Hz), seen
+from above. The product name on the main screen reads DUB/VNL.
 
 ### The DUB delay and reverb
 

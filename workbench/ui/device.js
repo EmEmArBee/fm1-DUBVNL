@@ -152,7 +152,7 @@ export class Lcd {
 }
 
 // ------------------------------------------------------------------------------------- the words (app.c, app.h) ---
-export const APP_NAME = "VNL-1";
+export const APP_NAME = "DUB/VNL";
 // each mode's keys spelled by its parent major, the simplest way (app.c's KEY_NAME: major, Dorian, Phrygian, Lydian,
 // Mixolydian, minor)
 export const KEY_NAME = [["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"],

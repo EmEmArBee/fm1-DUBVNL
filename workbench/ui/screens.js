@@ -270,24 +270,26 @@ export default {
       title: "Now playing",
       fade: true,   // its text fades in from the splash's (app.c)
       bands: [
-        { y: 0, h: 56, draw: [{ record: [0, 120, 104], value: "spin", color: "AMB", back: "VINYL", past: "LINE" }] },
+        // DUB/VNL: a small record at the left edge; the speaker cones (app.c, ui/dubui.c: two subs right, two mids left, moving
+        // with the sound) have the corners, so the bands above and below hold only their background
+        { y: 0, h: 56, draw: [] },
         // the song beside it, centred on the record (its ink rows 61-180): the name, key and mode, the chord playing
         // (Sam, 2026-11-11: "I still want the current chord to show"; the longest the engine names, A#maj#11, 67 px in
         // B), where it is, its map, the tempo, the mood
         { y: 56, h: 128, draw: [
-          { record: [0, 64, 104], value: "spin", color: "AMB", back: "VINYL", past: "LINE" },
-          { when: "known", text: "{map}", font: "M", fit: [122, "B"], x: 112, y: 2, color: "WHITE" },
-          { when: "known", text: "{key} {mode}", font: "B", x: 112, y: 26, color: "HI" },
-          { when: "song", text: "{chord}", font: "B", x: 112, y: 44, color: "WHITE" },
-          { when: "song", text: "{section} {bar}/{bars}", font: "XS", x: 112, y: 64, color: "GRAY" },
-          { when: "!song", text: "{idle}", font: "XS", x: 112, y: 64, color: "GRAY" },
-          { sections: [112, 82, 122, 3], color: "AMB", back: "LINE", past: "DIM" },
-          { when: "known", text: "{tempo}", font: "M", x: 112, y: 90, color: "HI" },
+          { record: [0, 64, 52], value: "spin", color: "AMB", back: "VINYL", past: "LINE" },
+          { when: "known", text: "{map}", font: "M", fit: [122, "B"], x: 70, y: 2, color: "WHITE" },
+          { when: "known", text: "{key} {mode}", font: "B", x: 70, y: 26, color: "HI" },
+          { when: "song", text: "{chord}", font: "B", x: 70, y: 44, color: "WHITE" },
+          { when: "song", text: "{section} {bar}/{bars}", font: "XS", x: 70, y: 64, color: "GRAY" },
+          { when: "!song", text: "{idle}", font: "XS", x: 70, y: 64, color: "GRAY" },
+          { sections: [70, 82, 122, 3], color: "AMB", back: "LINE", past: "DIM" },
+          { when: "known", text: "{tempo}", font: "M", x: 70, y: 90, color: "HI" },
           { when: "known", text: "BPM", font: "XS", after: 4, y: 98, color: "GRAY" },
           // the mood, small, in the values' amber, on its own line under the tempo (Sam, 2026-11-12)
-          { when: "known", text: "{mood}", font: "XS", x: 112, y: 113, color: "HI" },
+          { when: "known", text: "{mood}", font: "XS", x: 70, y: 113, color: "HI" },
         ] },
-        { y: 184, h: 56, draw: [{ record: [0, -64, 104], value: "spin", color: "AMB", back: "VINYL", past: "LINE" }] },
+        { y: 184, h: 56, draw: [] },
       ],
       controls: { HOME: { go: "main", root: true } },
       say: [{ when: "known", text: "{map}. {key} {mode}. " },
@@ -312,7 +314,7 @@ export default {
           // the firmware's name in capitals (the splash's wordmark alone is lower case), in the bar's face, quiet,
           // centred in its free middle (Sam, 2026-11-12): x 108-133, the longest left text (GROOVE 56/56 LOOP)
           // ending at 94
-          { text: "VNL-1", font: "T", x: 108, y: 2, color: "DIM" },
+          { text: "DUB/VNL", font: "T", x: 108, y: 2, color: "DIM" },
         ] },
         // the song tile, from y 16 to 65 (the rows between the bands its own, so the record has them: the tile's
         // highlight still 18-63). Half of now playing's record cut by the left edge, as the splash's and now

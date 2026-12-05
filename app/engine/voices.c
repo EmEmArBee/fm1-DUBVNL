@@ -2818,6 +2818,7 @@ void vx_stutter_hold(int mode, uint32_t len, float lp_hz)
 
 void vx_stutter_free(void) { st_hold = 0; }
 void vx_stutter_rev(int on) { st_rev = (uint8_t)(on != 0); }
+uint32_t vx_stutter_max(void) { return 2u * ST_N; }
 int vx_stutter_held(void) { return st_hold; }
 
 void vx_stutter_fig(int fig, int st, float step_samples)

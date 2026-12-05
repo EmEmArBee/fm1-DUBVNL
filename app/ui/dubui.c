@@ -332,9 +332,26 @@ static int dubui_press(ui_nav_t *n, int control, int detents)
         say(n, lb, t);
         return 1;
     }
-    if (du_rec) {                                               /* the DUB pedals' four values; the stages have none */
-        if (du_pedal == 8 || du_pedal == 9) du_dub_knob(n, du_pedal == 8 ? DU_FOCUS_DELAY : DU_FOCUS_REVERB, k, detents);
-        else say(n, DU_PEDAL_NAME[du_pedal], "NO KNOBS");
+    if (du_rec) {                                               /* the selected pedal's values */
+        if (du_pedal == 8 || du_pedal == 9) {
+            du_dub_knob(n, du_pedal == 8 ? DU_FOCUS_DELAY : DU_FOCUS_REVERB, k, detents);
+        } else if (du_pedal == 0 && k == 0) {                   /* the noise pedal: the mixer's texture level, -12..+6 dB */
+            int db = ui_e_level_get(UI_PART_TEXTURE) + detents;
+            db = db < -12 ? -12 : db > 6 ? 6 : db;
+            ui_e_level(UI_PART_TEXTURE, db);
+            du_itoa(t, db);
+            du_cat(t, " DB", UI_MSG);
+            say(n, "NOISE LEVEL", t);
+        } else if (dubfx_pedal_label(du_pedal, k)) {            /* chorus depth; delay and reverb as the chain has them */
+            dubfx_pedal_knob(du_pedal, k, detents);
+            du_itoa(t, dubfx_pedal_val(du_pedal, k) * 2);       /* (100 % the chain's own) */
+            du_cat(t, " %", UI_MSG);
+            du_cat(head, DU_PEDAL_NAME[du_pedal], UI_MSG);
+            du_cat(head, " ", UI_MSG);
+            du_cat(head, dubfx_pedal_label(du_pedal, k), UI_MSG);
+            say(n, head, t);
+        } else
+            say(n, DU_PEDAL_NAME[du_pedal], "NO KNOB HERE");
         return 1;
     }
     if (du_fx && du_last >= 0) {                                /* an effect held: its own four values */
@@ -436,6 +453,7 @@ static uint32_t du_signature(const ui_nav_t *n)
         v[c++] = (uint32_t)dubfx_siren_val(du_page, i);
     }
     for (i = 0; i < PD_N; i++) v[c++] = (uint32_t)dubfx_pedal_is_on(i);
+    v[c++] = (uint32_t)(dubfx_pedal_val(du_pedal, 0) | dubfx_pedal_val(du_pedal, 1) << 8 | dubfx_pedal_val(du_pedal, 2) << 16);
     v[c++] = (uint32_t)(dubfx_siren_wave() | dubfx_siren_active() << 4);
     v[c++] = n->msg_until && n->now < n->msg_until ? n->msg_until : 0u;
     for (i = 0; i < c; i++)
@@ -600,4 +618,59 @@ static void dubui_draw(const ui_nav_t *n)
     if (du_lfo) du_draw_lfo(n);
     else if (du_rec) du_draw_rec(n);
     else du_draw_fx(n);
+}
+
+/* ------------------------------------------------------------------------------------------ the sound system --- */
+/* The simple home's corners: two subwoofers right, two mid cones left, seen from above, moving with the mix (dubfx.c's
+   meters: the kick and the bass for the subs, the mids and highs for the mids). Each cone is a small canvas drawn and
+   sent alone when its level (nine steps) changes, as the record's label is; a full draw of the screen (which wipes them)
+   asks for them all again. */
+static uint32_t du_cone_t;
+static int8_t du_cone_q[4] = {-1, -1, -1, -1};
+static uint8_t du_cone_force = 1;
+
+static void dubui_cones_invalidate(void) { du_cone_force = 1; }
+
+static void du_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
+{
+    int32_t y;
+    for (y = -r; y <= r; y++) {
+        int32_t dx = (int32_t)fm_sqrtf((float)(r * r - y * y) + 0.5f);
+        cv_rect(cx - dx, cy + y, 2 * dx + 1, 1, c);
+    }
+}
+
+/* one cone: the frame, the surround, the cone, the dust cap; amp 0..8 swells the cone and the cap and lights them */
+static void du_cone(int32_t cx, int32_t cy, int32_t R, int amp)
+{
+    int32_t x0 = cx - R - 1, y0 = cy - R - 1;
+    cv_begin((uint32_t)(2 * R + 3), (uint32_t)(2 * R + 3), UI_COLORS[UC_BLACK]);
+    du_disc(R + 1, R + 1, R, UI_COLORS[UC_LINE]);                                  /* the frame */
+    du_disc(R + 1, R + 1, R - 2, UI_COLORS[UC_BLACK]);
+    du_disc(R + 1, R + 1, R - 4, UI_COLORS[UC_DIM]);                               /* the surround */
+    du_disc(R + 1, R + 1, R - 11 + (amp * 6) / 8 + 1, amp >= 6 ? UI_COLORS[UC_HI] : amp >= 4 ? UI_COLORS[UC_AMB] : amp >= 2 ? UI_COLORS[UC_DIM] : UI_COLORS[UC_LINE]);
+    du_disc(R + 1, R + 1, R / 4 + amp / 2, amp >= 5 ? UI_COLORS[UC_WHITE] : UI_COLORS[UC_GRAY]);   /* the dust cap */
+    cv_blit((uint32_t)(x0 < 0 ? 0 : x0), (uint32_t)(y0 < 0 ? 0 : y0));
+    {
+        int32_t y;
+        for (y = y0 < 0 ? 0 : y0; y <= y0 + 2 * R + 2 && y < 240; y++) ui_sum_ok[y] = 0;   /* (the next full draw sends them again) */
+    }
+}
+
+static void dubui_cones(uint32_t now)
+{
+    static const int16_t CX[4] = {24, 24, 212, 212}, CY[4] = {24, 216, 28, 212}, CR[4] = {21, 21, 27, 27};
+    int i, a[4], qs, qm;
+    if (!du_cone_force && now - du_cone_t < 40u) return;
+    du_cone_t = now;
+    qs = (int)(fm_sqrtf(dubfx_meter_sub()) * 8.0f + 0.5f);       /* (a square root: the quiet moves too) */
+    qm = (int)(fm_sqrtf(dubfx_meter_mid()) * 8.0f + 0.5f);
+    a[0] = a[1] = qm;
+    a[2] = a[3] = qs;
+    for (i = 0; i < 4; i++)
+        if (du_cone_force || a[i] != du_cone_q[i]) {
+            du_cone(CX[i], CY[i], CR[i], a[i]);
+            du_cone_q[i] = (int8_t)a[i];
+        }
+    du_cone_force = 0;
 }

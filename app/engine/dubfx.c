@@ -40,7 +40,7 @@ static const int8_t EP_DEF[DFX_N][4] = {
     [DFX_LOWPASS] = {30, 30, 50, 100}, [DFX_HIGHPASS] = {40, 30, 50, 100}, [DFX_SWEEP] = {60, 60, 50, 100},
     [DFX_PHASER] = {55, 80, 70, 100}, [DFX_GATE] = {50, 50, 90, 30},  [DFX_DROP] = {0, 0, 0, 0},
     [DFX_STUTTER] = {50, 100, 0, 0}, [DFX_ROLL] = {30, 50, 70, 100},  [DFX_TAPESTOP] = {40, 40, 50, 0},
-    [DFX_CRUSH] = {50, 40, 100, 20}, [DFX_REVERSE] = {50, 100, 0, 0}, [DFX_SIREN] = {0, 0, 0, 0}};
+    [DFX_CRUSH] = {50, 40, 100, 20}, [DFX_REVERSE] = {60, 100, 0, 0}, [DFX_SIREN] = {0, 0, 0, 0}};
 
 /* ------------------------------------------------------------------------------------------------ the panel's --- */
 static volatile uint32_t held;            /* the effects held (bit DFX_*) */
@@ -171,7 +171,7 @@ int dubfx_shape_text(int fx, int k, char *out, int max)
     if (fx == DFX_ROLL && k == 0)
         return put(out, max, v < 34 ? "1/8" : v < 67 ? "1/16" : "1/32");
     if (fx == DFX_REVERSE && k == 0)
-        return put(out, max, v < 34 ? "1/16" : v < 67 ? "1/8" : "1/4");
+        return put(out, max, v < 25 ? "1/32" : v < 50 ? "1/16" : v < 75 ? "1/8" : "MAX");
     if (v >= 100) t[n++] = '1', t[n++] = '0', t[n++] = '0';
     else {
         if (v >= 10) t[n++] = (char)('0' + v / 10);
@@ -214,6 +214,39 @@ static float lp_s[2][2], hp_s[2][2], sv_low[2], sv_band[2], ph_z[2][6], ph_fb[2]
 static float sw_ph, phs_ph, fr_age, roll_g = 1.0f, roll_t, cr_s[2];
 static uint32_t cr_n;
 
+/* ----------------------------------------------------------------------------------------------- the meters --- */
+static volatile float mt_sub, mt_mid;
+static float mt_lo_lp, mt_hi_lp, mt_lo_e, mt_hi_e;
+float dubfx_meter_sub(void) { return mt_sub; }
+float dubfx_meter_mid(void) { return mt_mid; }
+
+/* two band envelopes of the mix: a one-pole low-pass at about 150 Hz (the kick, the bass) and the signal less a one-pole
+   at about 400 Hz (the mids, the highs), each followed (about 5 ms up, 120 ms down) and scaled to a usable 0..1 */
+static void meter_block(const float *l, const float *r, uint32_t n)
+{
+    static const float KLO = 0.0210f, KHI = 0.0560f;      /* 1 - exp(-2 pi f / 44100) at 150 and 400 Hz */
+    const float up = 0.0045f, dn = 0.00019f;               /* per sample: ~5 ms attack, ~120 ms release */
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        float x = 0.5f * (l[i] + r[i]), lo, hi, a;
+        mt_lo_lp += KLO * (x - mt_lo_lp);
+        mt_hi_lp += KHI * (x - mt_hi_lp);
+        lo = mt_lo_lp;
+        hi = x - mt_hi_lp;
+        a = lo < 0.0f ? -lo : lo;
+        mt_lo_e += (a > mt_lo_e ? up : dn) * (a - mt_lo_e);
+        a = hi < 0.0f ? -hi : hi;
+        mt_hi_e += (a > mt_hi_e ? up : dn) * (a - mt_hi_e);
+    }
+    mt_lo_lp = fm_flush(mt_lo_lp);
+    mt_hi_lp = fm_flush(mt_hi_lp);
+    {
+        float s = mt_lo_e * 6.5f, m = mt_hi_e * 10.0f;
+        mt_sub = s > 1.0f ? 1.0f : s;
+        mt_mid = m > 1.0f ? 1.0f : m;
+    }
+}
+
 static float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 /* a two-pole state-variable filter's step (Chamberlin): low and band in s[0], s[1]; f from the cutoff, q the damping */
@@ -235,12 +268,12 @@ static inline float svf_f(float fc)
 const char *const SIW_NAME[SIW_N] = {"SINE", "SQUARE", "TRIANGLE", "SAW", "INV SAW", "NOISE"};
 const char *const SIP_NAME[SIP_N] = {"OSC", "LFO", "ENV / FILTER", "SEND"};
 static const char *const SI_LAB[SIP_N][4] = {{"PITCH", "RISE", "FALL", "LEVEL"},
-                                             {"RATE", "DEPTH", "SHAPE", "TREMOLO"},
+                                             {"RATE", "DEPTH", "SHAPE", "TREMOLO"},   /* (SHAPE: 0 the waveform's own, then SIW_*+1) */
                                              {"ATTACK", "RELEASE", "CUTOFF", "RESONANCE"},
                                              {"DELAY", "REVERB", "DRIVE", 0}};
-static volatile int16_t si_p[SIP_N][4] = {{35, 50, 50, 40}, {30, 10, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 0}};
+static volatile int16_t si_p[SIP_N][4] = {{35, 50, 50, 40}, {30, 25, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 0}};
 static volatile uint8_t si_gate, si_wave;
-static float si_amp, si_sw, si_ph, si_lfo, si_lp[2], si_nz;
+static float si_amp, si_sw, si_ph, si_lfo, si_lp[2], si_nz, si_sh;   /* si_sh: the noise LFO's held value */
 static uint32_t si_rng = 12345u;
 
 #define SU(p, k) ((float)si_p[p][k] * 0.01f)
@@ -248,13 +281,20 @@ static uint32_t si_rng = 12345u;
 void dubfx_siren_key(int wave, int on)
 {
     if (wave >= 0 && wave < SIW_N) si_wave = (uint8_t)wave;
+    if (on && !si_gate) si_lfo = 0.0f;                    /* (the LFO starts with the key: a square starts high) */
     si_gate = (uint8_t)(on != 0);
 }
 int dubfx_siren_wave(void) { return si_wave; }
 int dubfx_siren_active(void) { return si_gate || si_amp > 0.001f; }
 void dubfx_siren_knob(int page, int k, int detents)
 {
-    if (page >= 0 && page < SIP_N && k >= 0 && k < 4 && SI_LAB[page][k]) si_p[page][k] = step_val(si_p[page][k], detents);
+    if (page < 0 || page >= SIP_N || k < 0 || k > 3 || !SI_LAB[page][k]) return;
+    if (page == SIP_LFO && k == 2) {                         /* the shape: one choice a detent */
+        int v = si_p[page][k] + (detents > 0 ? 1 : -1);
+        si_p[page][k] = (int16_t)(v < 0 ? 0 : v > SIW_N ? SIW_N : v);
+        return;
+    }
+    si_p[page][k] = step_val(si_p[page][k], detents);
 }
 int dubfx_siren_val(int page, int k) { return page >= 0 && page < SIP_N && k >= 0 && k < 4 ? si_p[page][k] : 0; }
 const char *dubfx_siren_label(int page, int k) { return page >= 0 && page < SIP_N && k >= 0 && k < 4 ? SI_LAB[page][k] : 0; }
@@ -262,7 +302,7 @@ int dubfx_siren_text(int page, int k, char *out, int max)
 {
     int v = dubfx_siren_val(page, k), n = 0;
     char t[4];
-    if (page == SIP_LFO && k == 2) return put(out, max, v < 25 ? "SINE" : v < 50 ? "TRIANGLE" : v < 75 ? "SQUARE" : "SAW");
+    if (page == SIP_LFO && k == 2) return put(out, max, v == 0 ? "FOLLOWS KEY" : SIW_NAME[v - 1]);
     if (v >= 100) t[n++] = '1', t[n++] = '0', t[n++] = '0';
     else {
         if (v >= 10) t[n++] = (char)('0' + v / 10);
@@ -290,7 +330,7 @@ void dubfx_siren(float *m, uint32_t n)
     lvl = 0.5f * SU(SIP_OSC, 3);
     lrate = 0.2f * pow2(6.2f * SU(SIP_LFO, 0));
     ldepth = 12.0f * SU(SIP_LFO, 1);
-    lshape = si_p[SIP_LFO][2] < 25 ? 0 : si_p[SIP_LFO][2] < 50 ? 1 : si_p[SIP_LFO][2] < 75 ? 2 : 3;
+    lshape = si_p[SIP_LFO][2] ? si_p[SIP_LFO][2] - 1 : wave;   /* (the LFO is the key's own waveform, unless chosen) */
     trem = SU(SIP_LFO, 3);
     atk = 0.002f * pow2(8.0f * SU(SIP_ENV, 0));
     rel = 0.05f * pow2(6.3f * SU(SIP_ENV, 1));
@@ -311,10 +351,24 @@ void dubfx_siren(float *m, uint32_t n)
             si_amp += (0.0f - si_amp) * kr;
             si_sw += (0.0f - si_sw) * kfall;
         }
-        si_lfo += lrate / SR;
-        si_lfo -= (float)(int)si_lfo;
-        lf = lshape == 0 ? fm_sinf(FM_TWO_PI * si_lfo) : lshape == 1 ? 4.0f * (si_lfo < 0.5f ? si_lfo : 1.0f - si_lfo) - 1.0f
-                                                  : lshape == 2 ? (si_lfo < 0.5f ? 1.0f : -1.0f) : 2.0f * si_lfo - 1.0f;
+        {
+            float lp0 = si_lfo;
+            si_lfo += lrate / SR;
+            if (si_lfo >= 1.0f) {
+                si_lfo -= (float)(int)si_lfo;
+                si_rng = si_rng * 1664525u + 1013904223u;
+                si_sh = (float)(int32_t)si_rng * (1.0f / 2147483648.0f);   /* (noise: a new value each turn) */
+            }
+            (void)lp0;
+        }
+        switch (lshape) {
+        case SIW_SQUARE: lf = si_lfo < 0.5f ? 1.0f : -1.0f; break;
+        case SIW_TRIANGLE: lf = 4.0f * (si_lfo < 0.5f ? si_lfo : 1.0f - si_lfo) - 1.0f; break;
+        case SIW_SAW: lf = 2.0f * si_lfo - 1.0f; break;
+        case SIW_ISAW: lf = 1.0f - 2.0f * si_lfo; break;
+        case SIW_NOISE: lf = si_sh; break;
+        default: lf = fm_sinf(FM_TWO_PI * si_lfo); break;
+        }
         st = si_sw * rise + lf * ldepth;
         f = fm_minf(base * pow2(st / 12.0f), 8000.0f);
         si_ph += f / SR;
@@ -347,6 +401,18 @@ void dubfx_siren(float *m, uint32_t n)
 
 /* ---------------------------------------------------------------------------------------------- the pedalboard --- */
 static volatile uint8_t pd_off;           /* a bit per pedal: bypassed */
+/* the pedals' values: 50 is the chain's own (the numbers VNL-1 always had); not every pedal has any */
+static volatile int16_t pd_p[PD_N][4] = {{50, 50, 50, 50}, {50, 50, 50, 50}, {50, 50, 50, 50}, {50, 50, 50, 50},
+                                         {50, 50, 50, 50}, {50, 50, 50, 50}, {50, 50, 50, 50}, {50, 50, 50, 50}};
+static const char *const PD_LAB[PD_N][4] = {[PD_NOISE] = {"LEVEL", 0, 0, 0}, [PD_CHORUS] = {"DEPTH", 0, 0, 0},
+                                            [PD_DELAY] = {"RETURN", "FEEDBACK", "TONE", 0},
+                                            [PD_REVERB] = {"RETURN", "DECAY", "DAMPING", 0}};
+const char *dubfx_pedal_label(int pedal, int k) { return pedal >= 0 && pedal < PD_N && k >= 0 && k < 4 ? PD_LAB[pedal][k] : 0; }
+int dubfx_pedal_val(int pedal, int k) { return pedal >= 0 && pedal < PD_N && k >= 0 && k < 4 ? pd_p[pedal][k] : 0; }
+void dubfx_pedal_knob(int pedal, int k, int detents)
+{
+    if (pedal >= 0 && pedal < PD_N && k >= 0 && k < 4 && PD_LAB[pedal][k]) pd_p[pedal][k] = step_val(pd_p[pedal][k], detents);
+}
 
 void dubfx_pedal_set(int pedal, int on)
 {
@@ -372,7 +438,10 @@ void dubfx_wet(dubfx_wet_t *w)
     float th = amt[DFX_THROW], tm = amt[DFX_TIME], sw = amt[DFX_SWELL], rvA = amt[DFX_REVERB], wa = amt[DFX_WASH],
           fr = amt[DFX_FREEZE];
     int dl = dl_on, rv = rv_on;
-    float krt = 0.485f, klp = 0.788f, out = 1.0f, send, fb, fill, sdl, srv;
+    float krt = 0.485f, klp = 0.788f, out = 1.0f, send, fb, fill, sdl, srv, pfb;
+    if (pd_p[PD_REVERB][1] != 50) krt = 0.485f + ((float)pd_p[PD_REVERB][1] - 50.0f) * 0.0097f;   /* (the reverb pedal's own values) */
+    if (pd_p[PD_REVERB][2] != 50) klp = 0.788f + ((float)pd_p[PD_REVERB][2] - 50.0f) * 0.0042f;
+    if (pd_p[PD_REVERB][0] != 50) out = 0.02f * (float)pd_p[PD_REVERB][0];
     memset(w, 0, sizeof *w);
     w->dl_glide = 1.0f;
     w->dry_duck = 1.0f;
@@ -382,20 +451,26 @@ void dubfx_wet(dubfx_wet_t *w)
        feedback so the repeats are there to hear */
     w->dl_time_mul = pow2(-(U(DFX_TIME, 0) - 0.5f) * 4.0f * tm);
     w->dl_glide = 1.0f + tm * (4.0f * pow2((U(DFX_TIME, 3) - 0.5f) * 4.0f) - 1.0f);
-    fb = dl ? 1.1f * (float)dl_p[1] / 100.0f : 0.35f;
+    pfb = pd_p[PD_DELAY][1] == 50 ? 0.35f : 0.35f * (float)pd_p[PD_DELAY][1] / 50.0f;   /* (the delay pedal: the song's own feedback) */
+    fb = dl ? 1.1f * (float)dl_p[1] / 100.0f : pfb;
     if (th > 0.001f) fb = fm_maxf(fb, lerp(0.35f, 0.20f + 0.75f * U(DFX_THROW, 1), th));
     if (tm > 0.001f) fb = fm_maxf(fb, lerp(0.35f, 0.30f + 0.60f * U(DFX_TIME, 2), tm));
     sdl = si_amp * 0.6f * SU(SIP_SEND, 0);          /* the siren's sends: its sound leans on the delay and the reverb */
     srv = si_amp * 0.5f * SU(SIP_SEND, 1);
     if (sdl > 0.002f) fb = fm_maxf(fb, 0.35f + 0.40f * SU(SIP_SEND, 0));
-    w->dl_fb = (dl || th > 0.001f || tm > 0.001f || sdl > 0.002f) ? fb : -1.0f;
+    w->dl_fb = (dl || th > 0.001f || tm > 0.001f || sdl > 0.002f || pd_p[PD_DELAY][1] != 50) ? fb : -1.0f;
     if (dl) {
         float fc = 300.0f * pow2(3.4f * (float)dl_p[2] / 100.0f);
         w->dl_lpk = 1.0f - fm_expf(-FM_TWO_PI * fc / DR);
     } else if (th > 0.001f) {
         float fc = 300.0f * pow2(3.4f * U(DFX_THROW, 2));
         w->dl_lpk = 1.0f - fm_expf(-FM_TWO_PI * fc / DR);
+    } else if (pd_p[PD_DELAY][2] != 50) {          /* the delay pedal's tone: 2.2 kHz at 50, half a octave a notch of 10 */
+        float fc = 2200.0f * pow2(((float)pd_p[PD_DELAY][2] - 50.0f) / 20.0f), k = 1.0f - fm_expf(-FM_TWO_PI * fc / DR);
+        w->dl_lpk = k > 0.98f ? 0.98f : k;
     }
+    w->dl_ret = pd_p[PD_DELAY][0] == 50 ? 1.0f : 0.02f * (float)pd_p[PD_DELAY][0];
+    w->ch_depth = pd_p[PD_CHORUS][0] == 50 ? 1.0f : 0.02f * (float)pd_p[PD_CHORUS][0];
     w->dl_send = (dl ? 0.30f * (float)dl_p[3] / 100.0f : 0.0f) + th * (0.12f + 0.50f * U(DFX_THROW, 0)) +
                  tm * 0.45f * U(DFX_TIME, 1) + sdl;
     w->dl_send_mul = dl ? 1.0f + 2.0f * (float)dl_p[3] / 100.0f : 1.0f;
@@ -463,11 +538,15 @@ void dubfx_step(float s16, int st)
     if (!sr_ph) {
         if (want && !vx_stutter_held() && !vx_stuttering() && !vx_dub_tape_active()) {
             int fx = want == 1 ? DFX_STUTTER : want == 2 ? DFX_ROLL : DFX_REVERSE,
-                d = want == 3 ? (ep[DFX_REVERSE][0] < 34 ? 2 : ep[DFX_REVERSE][0] < 67 ? 4 : 8) : sr_div32(fx);
+                d = want == 3 ? (ep[DFX_REVERSE][0] < 25 ? 1 : ep[DFX_REVERSE][0] < 50 ? 2 : ep[DFX_REVERSE][0] < 75 ? 4 : 0)
+                             : sr_div32(fx);                   /* (Reverse's MAX: the whole buffer, d 0) */
+            float wlen;
             sr_mode = (uint8_t)want;
-            sr_base = (uint32_t)((float)d * 0.5f * s16_len);
+            sr_base = d ? (uint32_t)((float)d * 0.5f * s16_len) : vx_stutter_max();
             vx_stutter_hold(1, sr_base, sr_lp(fx));
-            sr_wait = d / 2 > 1 ? d / 2 : 1;
+            wlen = (float)(sr_base > vx_stutter_max() ? vx_stutter_max() : sr_base) / s16_len;
+            sr_wait = (int)(wlen + 0.999f);
+            if (sr_wait < 1) sr_wait = 1;
             sr_lvl = sr_cnt = sr_steps = 0;
             sr_ph = 1;
         }
@@ -529,6 +608,7 @@ static float rel_tau(int i)
 void dubfx_block(float *l, float *r, uint32_t n)
 {
     uint32_t m = master_mask;
+    meter_block(l, r, n);                  /* (the home screen's cones: the mix as it comes, before the effects) */
     int i, c;
     float aLP, aHP, aSW, aPH, aGT, aCR;
     float g0 = roll_g, g1 = 1.0f;

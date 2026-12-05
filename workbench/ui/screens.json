@@ -1068,7 +1068,7 @@
       {
        "color": "DIM",
        "font": "T",
-       "text": "VNL-1",
+       "text": "DUB/VNL",
        "x": 108,
        "y": 2
       }
@@ -1852,19 +1852,7 @@
   "now": {
    "bands": [
     {
-     "draw": [
-      {
-       "back": "VINYL",
-       "color": "AMB",
-       "past": "LINE",
-       "record": [
-        0,
-        120,
-        104
-       ],
-       "value": "spin"
-      }
-     ],
+     "draw": [],
      "h": 56,
      "y": 0
     },
@@ -1877,7 +1865,7 @@
        "record": [
         0,
         64,
-        104
+        52
        ],
        "value": "spin"
       },
@@ -1890,7 +1878,7 @@
        "font": "M",
        "text": "{map}",
        "when": "known",
-       "x": 112,
+       "x": 70,
        "y": 2
       },
       {
@@ -1898,7 +1886,7 @@
        "font": "B",
        "text": "{key} {mode}",
        "when": "known",
-       "x": 112,
+       "x": 70,
        "y": 26
       },
       {
@@ -1906,7 +1894,7 @@
        "font": "B",
        "text": "{chord}",
        "when": "song",
-       "x": 112,
+       "x": 70,
        "y": 44
       },
       {
@@ -1914,7 +1902,7 @@
        "font": "XS",
        "text": "{section} {bar}/{bars}",
        "when": "song",
-       "x": 112,
+       "x": 70,
        "y": 64
       },
       {
@@ -1922,7 +1910,7 @@
        "font": "XS",
        "text": "{idle}",
        "when": "!song",
-       "x": 112,
+       "x": 70,
        "y": 64
       },
       {
@@ -1930,7 +1918,7 @@
        "color": "AMB",
        "past": "DIM",
        "sections": [
-        112,
+        70,
         82,
         122,
         3
@@ -1941,7 +1929,7 @@
        "font": "M",
        "text": "{tempo}",
        "when": "known",
-       "x": 112,
+       "x": 70,
        "y": 90
       },
       {
@@ -1957,7 +1945,7 @@
        "font": "XS",
        "text": "{mood}",
        "when": "known",
-       "x": 112,
+       "x": 70,
        "y": 113
       }
      ],
@@ -1965,19 +1953,7 @@
      "y": 56
     },
     {
-     "draw": [
-      {
-       "back": "VINYL",
-       "color": "AMB",
-       "past": "LINE",
-       "record": [
-        0,
-        -64,
-        104
-       ],
-       "value": "spin"
-      }
-     ],
+     "draw": [],
      "h": 56,
      "y": 184
     }

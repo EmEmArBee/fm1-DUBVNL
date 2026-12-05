@@ -61,6 +61,8 @@
 #include "ui/font_mark.h"                /* the splash's wordmark face (FONT_MARK: workbench/tools/export_font.py) */
 #include "ui/render.c"
 static int dubui_active(void);            /* DUB/VNL (ui/dubui.c, below) */
+static void dubui_cones(uint32_t now);
+static void dubui_cones_invalidate(void);
 static void dubui_draw(const ui_nav_t *n);
 #else
 #define UI_RT 0
@@ -2613,6 +2615,7 @@ static void ui_host_draw(void)
     int id, bi, cover = 0;
     ui_bag_t b;
     ui_host_snap();
+    dubui_cones_invalidate();            /* (a draw wipes the home's speaker cones: they are redrawn) */
     if (dubui_active()) {                /* DUB/VNL: the FX screen over whatever was shown */
         if (last != -2) {
             lcd_fill(0, 0, 240, 240, C_BLACK);
@@ -2634,6 +2637,8 @@ static void ui_host_draw(void)
     b.screen = id;
     b.act = ui_activity();
     ui_draw(&UI_SCREENS[id], &b, 0xFFFFFFFFu);
+    if (id == US_NOW && !splash_on)      /* DUB/VNL: the sound system's cones over the cleared corners */
+        dubui_cones(plat_ms());
 }
 
 /* the screen's text alone (a fade's step: right of its records) */
@@ -3406,6 +3411,8 @@ void app_frame(void)
                                             fade's step: the text alone */
         uint8_t was = ui_hnav.spin, was_fade = ui_hnav.fade, was_on = splash_on;
         spin_tick(now);
+        if (!ui.redraw && !rm.on && ui_host >= 0 && !splash_on && ui_shown_id() == US_NOW && !dubui_active())
+            dubui_cones(now);            /* DUB/VNL: the sound system's cones */
         if ((ui_hnav.fade != was_fade || splash_on != was_on) && !ui.redraw && !rm.on && ui_host >= 0 && !dubui_active()) {
             uint32_t m_t0 = M_T(), m_r0 = pf_render_us(), dt;
             ui_host_text();

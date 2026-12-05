@@ -1,24 +1,24 @@
-DUB/VNL - terzo zip
-===================
+DUB/VNL - quarto zip
+====================
 Decomprimi sopra il fork (stessi percorsi). Non c'e' app/fm1.toml: il tuo resta com'e'.
 
-NOVITA'
-- Stutter nativo di VNL-1 (tasto bianco piu' alto, G5) nascosto: fuori dalla modalita' FX non fa niente. Resta lo STUTTER
-  della pagina FX, con i parametri.
-- Tre effetti nuovi in modalita' FX: CRUSH (RE# alto), REVERSE (FA# alto), SIREN (tasto bianco piu' alto).
-- LFO = DUB SIREN: sei forme d'onda sui neri FA#, SOL#, LA# centrali e DO#, RE#(MIb), FA# alti (sine, square, triangle, saw,
-  inverted saw, noise). Tenuto premuto il tasto suona; il pitch sale mentre tieni e cade al rilascio. SELECT cambia pagina
-  (OSC, LFO, ENV/FILTER, SEND), K1-K4 i valori. La sirena entra prima di delay e reverb: DUB delay e reverb (SOL#/LA# bassi) la prendono.
-  Nella pagina FX il SIREN ha 4 parametri essenziali: pitch, fall, LFO rate, level.
-- REC TENUTO 0,6 s = PEDALIERA con la catena effetti a "pedalini": NOISE, FILTERS, MUD, COMP, GLUE / CHORUS, DELAY, REVERB,
-  DUB DLY, DUB REV. I primi dieci tasti bianchi (FA ... LA) accendono/bypassano i pedali, SELECT sposta la selezione, K1-K4
-  modificano i pedali DUB. Un TOCCO di REC fa quello di prima (lista Saved di VNL-1): REC non era libero, serviva li'.
+CORRETTO
+- LFO della sirena: prima il knob SHAPE cambiava solo un numero poco udibile. Ora l'LFO SEGUE la forma d'onda del tasto (sine con
+  LFO sine, square con LFO square, saw, inverted saw; noise = LFO casuale a gradini). In pagina LFO, K3 SHAPE: "FOLLOWS KEY"
+  (default) oppure una forma scelta, una per scatto. La depth di default e' piu' alta (si sente). L'LFO riparte da zero a ogni tasto.
+- REVERSE: le scelte c'erano, ma 1/4 non era vera (superava il buffer dello stutter, ~0,43 s, e finiva uguale a 1/8). Ora:
+  1/32, 1/16, 1/8, MAX (tutto il buffer). Default 1/8.
 
-LIMITE CHE TI DEVO DIRE: l'ORDINE dei pedali non e' modificabile. Nel motore ogni stadio gira a un sample rate diverso
-(chorus, delay a 7 kHz, riverbero a 11 kHz) e condivide i send: spostarli e' una riscrittura della catena che non posso
-provare senza l'hardware. Ho fatto la parte sicura: vedere lo schema e attivare/bypassare ogni stadio.
+PEDALI CON PARAMETRI (REC tenuto, poi K1-K4 sul pedale selezionato; 100 % = il valore di sempre di VNL-1):
+  NOISE livello (= livello texture del mixer) | CHORUS depth | DELAY return, feedback, tone | REVERB return, decay, damping
+  | DUB DLY / DUB REV i loro 4 valori. FILTERS, MUD, COMP, GLUE: nessun parametro (non ne hanno di sensati).
 
-CAMBIATI I TEST: stutter_hold.vnl ora verifica che G5 non faccia nulla; dub.vnl copre LFO, REC, crush, reverse, siren.
-VERIFICATO (simulatore host): crush, reverse e siren si sentono (differenza dal brano -4, 0, +11/+14 dB), schermate ok,
-audio identico bit per bit a VNL-1 con tutto spento. 5 test restano rossi come prima (errori di compilazione su Linux).
-NON VERIFICATO: build per il dispositivo e suono sull'FM-1.
+HOME "SOUNDSYSTEM"
+- Vinile piu' piccolo a sinistra; testo spostato; nei 4 angoli i coni visti dall'alto: a DESTRA i sub (kick + basso, sotto ~150 Hz),
+  a SINISTRA i medi (sopra ~400 Hz, medi e alti). Pulsano col suono. Disegnati solo dal firmware (non nel mock web: il test di parity
+  ignora i 4 angoli).
+- Il nome del prodotto sulla schermata principale ora e' DUB/VNL.
+
+VERIFICATO (simulatore host): schermate, coni che si muovono, test della suite (restano i 5 rossi di sempre su Linux, parity ok),
+audio identico bit per bit a VNL-1 con tutto spento. NON VERIFICATO: dispositivo (build e CPU: i due inseguitori di banda sono
+due filtri a un polo per campione, trascurabili).

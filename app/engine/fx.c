@@ -942,7 +942,7 @@ static inline float rd(const float *b, uint32_t mask, uint32_t w, float d)
 static void wet_run(float *l, float *r, const float *s2, const float *c2, const float *d2, uint32_t n)
 {
     dubfx_wet_t dbx;   /* DUB/VNL: the panel's delay, reverb and effects; all identity when nothing is engaged */
-    float dlpk, dfbk, dtt, dsm, rsm, ksd, ksr, dgl, dduck;
+    float dlpk, dfbk, dtt, dsm, rsm, ksd, ksr, dgl, dduck, dret, chm;
     uint32_t i, ph = w_ph, cw = ch_w, dw = dl_w, t = 0;
     dubfx_wet(&dbx);
     dlpk = dbx.dl_lpk > 0.0f ? dbx.dl_lpk : DL_LPK;
@@ -956,6 +956,8 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
     ksr = dbx.rv_send;
     dgl = DL_GLIDE * dbx.dl_glide;
     dduck = dbx.dry_duck;
+    dret = dbx.dl_ret;
+    chm = dbx.ch_depth;
     rfx_reverb_set(dbx.rv_krt, dbx.rv_klp, dbx.rv_out, dbx.rv_in);
     float acc = pl_acc, ac = w_ac, ad = w_ad, pk = 0.0f;
     float wl0 = pl_wl0, wl1 = pl_wl1, wr0 = pl_wr0, wr1 = pl_wr1, ml = w_ml, sl = w_sl, lk = p_lpw, g = dg;
@@ -1021,7 +1023,7 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
                 if (chorus && rings) { /* Rings' chorus: its wet sides as mid and side */
                     float a, b;
                     dep = dep < ch_dep_t ? fm_minf(dep + CH_SLEW, ch_dep_t) : fm_maxf(dep - CH_SLEW, ch_dep_t);
-                    rfx_chorus((open * (1.0f / 6.0f)) * ac, dep, &a, &b);
+                    rfx_chorus((open * (1.0f / 6.0f)) * ac, dep * chm, &a, &b);   /* (chm: the chorus pedal's depth, 1) */
                     mid = 0.5f * (a + b);
                     side = 0.5f * (a - b);
                 } else if (chorus) { /* two taps in quadrature, one a side */
@@ -1052,7 +1054,7 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
                     dl_buf[dw] = x;
                     dpk = fm_maxf(fm_fabsf(x), dpk * kp);
                 }
-                mid += y;
+                mid += y * dret;   /* (the delay pedal's return, 1) */
                 ml = fm_flush(ml + lk * (mid - ml));
                 sl = fm_flush(sl + lk * (side - sl));
                 el1 = g * (ml + sl);

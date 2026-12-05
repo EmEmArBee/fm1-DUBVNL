@@ -106,6 +106,8 @@ void vx_set_hp(int role, float amount);
 void vx_dub_filter(int role, float lp, float hp);
 /* DUB/VNL: the stutter's replay backwards (1) or forwards (0); set it before the replay starts */
 void vx_stutter_rev(int on);
+/* DUB/VNL: the longest slice the stutter's buffer holds, in samples (a longer one is cut) */
+uint32_t vx_stutter_max(void);
 /* DUB/VNL's tape stop: on, the mix slows to a stop over stop_s (0.08-0.6 s, speed curve exponent 0.5-3); off, it spins up over
    start_s (0.02-0.25 s) and the live mix is back. It takes the stutter's buffer, so it waits for a free stutter, and the
    stutters wait for it. Safe from the main loop (the render takes the request). */
