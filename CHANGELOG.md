@@ -17,6 +17,10 @@ A fork with an FX section after GIO-1, a DUB delay and a DUB reverb (DUB-VNL.md)
 - The siren's LFO follows the key's waveform (or a chosen shape); Reverse's lengths are real (1/32, 1/16, 1/8, MAX); the pedals have
   values (noise level, chorus depth, delay and reverb return, feedback, tone, decay, damping).
 - The simple home: a smaller record and four speaker cones (subs right, mids left) moving with the sound; the product name reads DUB/VNL.
+- The siren starts at level 4 and plays with the song stopped; with the DUB delay or reverb on, stop leaves the chain open (tails ring on).
+- Sends per part (the mixer's third page): into VNL-1's own chain and into the DUB delay and reverb.
+- The boot screen: DUB/VNL above a record in the middle, the cones in the corners; the FX screen's stray text line and the right cones'
+  skew on the device fixed (bands contiguous, canvases inside the screen).
 - With nothing held and both DUBs off, the audio is bit for bit VNL-1's.
 
 ## 0.9.2 (2026-11-14)

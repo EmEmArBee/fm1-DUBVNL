@@ -6679,18 +6679,23 @@
     {
      "draw": [
       {
-       "back": "VINYL",
+       "color": "WHITE",
+       "font": "L",
+       "text": "DUB/VNL",
+       "x": 62,
+       "y": 34
+      },
+      {
        "color": "AMB",
-       "past": "LINE",
-       "record": [
-        0,
-        120,
-        104
-       ],
-       "value": "spin"
+       "rect": [
+        62,
+        72,
+        116,
+        2
+       ]
       }
      ],
-     "h": 64,
+     "h": 88,
      "y": 0
     },
     {
@@ -6700,58 +6705,31 @@
        "color": "AMB",
        "past": "LINE",
        "record": [
-        0,
-        56,
-        104
+        120,
+        44,
+        40
        ],
        "value": "spin"
-      },
-      {
-       "color": "WHITE",
-       "font": "MARK",
-       "text": "vnl-1",
-       "x": 118,
-       "y": 21
-      },
-      {
-       "color": "AMB",
-       "rect": [
-        120,
-        64,
-        90,
-        2
-       ]
-      },
+      }
+     ],
+     "h": 96,
+     "y": 88
+    },
+    {
+     "draw": [
       {
        "color": "GRAY",
        "font": "XS",
        "text": "Generative",
-       "x": 120,
-       "y": 75
+       "x": 82,
+       "y": 8
       },
       {
        "after": 6,
        "color": "GRAY",
        "font": "XS",
        "text": "LO-FI",
-       "y": 75
-      }
-     ],
-     "h": 120,
-     "y": 64
-    },
-    {
-     "draw": [
-      {
-       "back": "VINYL",
-       "color": "AMB",
-       "past": "LINE",
-       "record": [
-        0,
-        -64,
-        104
-       ],
-       "value": "spin"
+       "y": 8
       }
      ],
      "h": 56,

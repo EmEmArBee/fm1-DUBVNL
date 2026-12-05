@@ -22,7 +22,7 @@ enum { UC_IN_FX, UC_IN_SEL, UC_IN_ENV, UC_IN_LFO, UC_IN_EDIT, UC_IN_GLO, UC_IN_H
    app.c sets its theme entries and VINYL from Settings' THEME, then the screens' own), icons, parts (the
    lanes', keys', mute's and solo's), screens, fields */
 enum ui_font { UI_FONT_T, UI_FONT_XS, UI_FONT_S, UI_FONT_B, UI_FONT_M, UI_FONT_L, UI_FONT_MARK };
-#define UI_FONT_TABLE {&FONT_T, &FONT_XS, 0, &FONT_B, &FONT_M, 0, &FONT_MARK}   /* gfx's faces the screens use (0: none) */
+#define UI_FONT_TABLE {&FONT_T, &FONT_XS, 0, &FONT_B, &FONT_M, &FONT_L, 0}   /* gfx's faces the screens use (0: none) */
 enum ui_color { UC_BLACK, UC_WHITE, UC_LINE, UC_DIM, UC_GRAY, UC_AMB, UC_HI, UC_BASS, UC_COMP, UC_DRUMS, UC_LEAD, UC_PAD, UC_PENDING, UC_SONG, UC_TEXTURE, UC_VINYL };
 #define UC_N_THEME 7
 #define UI_PENDING_COLOR UC_PENDING   /* a value waiting (-1: none) */

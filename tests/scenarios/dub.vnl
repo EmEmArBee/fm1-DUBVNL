@@ -244,5 +244,28 @@ wait 200
 shot dub-mixer.png
 tap ENV
 wait 200
+# the mixer's sends: ENV, SELECT to the second page and past it; SELECT picks a part, K1 its chain send, K2 its DUB send
+tap ENV
+wait 200
+turn SELECT 1
+turn SELECT 1
+wait 200
+shot dub-sends.png
+turn K1 6
+turn K2 -10
+turn SELECT 1
+turn K2 10
+turn SELECT 1
+turn K1 -50
+wait 300
+shot dub-sends2.png
+turn SELECT -1
+turn SELECT -1
+turn SELECT -1
+turn SELECT -1
+turn SELECT -1
+wait 200
+tap ENV
+wait 300
 expect playing 1
 expect peak_db_max <0

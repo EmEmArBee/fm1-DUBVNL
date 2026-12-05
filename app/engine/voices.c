@@ -1760,6 +1760,9 @@ static float voice_sample(voice_t *v)
    chunk is in pair (ph3 + i) / FX_PAIR; the sums of a pair are built in registers and stored once */
 #define NTRI (CHUNK / FX_PAIR + 2)
 static float t_s[NTRI], t_c[NTRI], t_d[NTRI]; /* the plate's send, the chords' bus, the delay's send */
+static float t_x[NTRI];                        /* DUB/VNL: the parts' mix weighted by their DUB sends (fx_process_pairs' x2) */
+static float sir_buf[CHUNK];                   /* DUB/VNL: the siren's own samples, to join t_x */
+static int snd_custom;                         /* DUB/VNL: a send not at its start (dubfx_sends_custom), this chunk's */
 static uint32_t ph3, tk, tt;                  /* the chunk's phase; render_seg's place: samples in its pair, index */
 static float ts, tc, td;                      /* render_seg's open pair's sums */
 
@@ -2628,7 +2631,7 @@ static const float pq_zero[CHUNK];
 static void mix_chunk(uint32_t c, int filt, unsigned live)
 {
     uint32_t o, i, k3 = ph3, t3 = 0;
-    float as = 0.0f, ac = 0.0f, ad = 0.0f;
+    float as = 0.0f, ac = 0.0f, ad = 0.0f, ax = 0.0f;
     /* the drums' bus silent and the compressor at rest (its gain the make-up, its level under the threshold): the
        compressor's scan and gain, and the drums' adds, are skipped (they would add zeros); its level still falls */
     int dz = !dr_live && cp_env <= cp_thr && cp_g == CP_MAKEUP;
@@ -2643,9 +2646,16 @@ static void mix_chunk(uint32_t c, int filt, unsigned live)
         } else if (!(fx_off & VX_OFF_COMP))
             comp(d, n, &g, &dg);
         if (filt) {
-            float s0 = sendp[V_CHORD], s2 = lead_sp, s3 = sendp[V_CANDY], s4 = sendp[V_PAD];
-            float cgl = kg0 + kgd * (float)o, cs = csend, ls = lsend, lgl = lg;
-            float e0 = dsend[V_CHORD], e2 = dsend[V_LEAD], e3 = dsend[V_CANDY], e4 = dsend[V_PAD];
+            /* DUB/VNL: each part's send into the chain (fk keys, fl lead, fp pad, fd drums, fb the bass's share of the keys')
+               and into the DUB delay and reverb (k*); 1 at the start (the bass's fb 0) */
+            float fk = dubfx_send_fx(DS_KEYS), fl = dubfx_send_fx(DS_LEAD), fp = dubfx_send_fx(DS_PAD),
+                  fd = dubfx_send_fx(DS_DRUMS), fb = dubfx_send_fx(DS_BASS);
+            float kd0 = dubfx_send_dub(DS_DRUMS), kd1 = dubfx_send_dub(DS_BASS), kd2 = dubfx_send_dub(DS_KEYS),
+                  kd3 = dubfx_send_dub(DS_LEAD), kd4 = dubfx_send_dub(DS_PAD);
+            float s0 = sendp[V_CHORD] * fk, s2 = lead_sp * fl, s3 = sendp[V_CANDY] * fl, s4 = sendp[V_PAD] * fp;
+            float sd = SEND_DRUMS * fd, sb = sendp[V_CHORD] * fb;
+            float cgl = kg0 + kgd * (float)o, cs = csend, ls = lsend * fl, lgl = lg;
+            float e0 = dsend[V_CHORD] * fk, e2 = dsend[V_LEAD] * fl, e3 = dsend[V_CANDY] * fl, e4 = dsend[V_PAD] * fp;
             const float *b0 = bb[V_CHORD] + o, *b1 = bb[V_BASS] + o, *b2 = bb[V_LEAD] + o, *b3 = bb[V_CANDY] + o;
             const float *b4 = bb[V_PAD] + o;
             /* the pad's quarter-rate sum, filtered already (pad_seg), beside its bus's full-rate voices */
@@ -2676,19 +2686,21 @@ static void mix_chunk(uint32_t c, int filt, unsigned live)
                 float p4 = b4[i] + q4[i], l2 = b2[i];
                 if (ls > 0.0f) { /* a low lead's chorus: its dry scaled, its send */
                     l2 *= lgl;
-                    ac += l2 * ls;
+                    ac += l2 * ls;   /* (ls carries the lead's send)*/
                 }
                 ch_m[o + i] = x + b1[i] + l2 + b3[i] + p4 + d[i];
-                as += x * s0 + l2 * s2 + b3[i] * s3 + p4 * s4 + d[i] * SEND_DRUMS;
-                ac += x + p4 * cs;
+                as += x * s0 + l2 * s2 + b3[i] * s3 + p4 * s4 + d[i] * sd + b1[i] * sb;
+                ac += x * fk + p4 * cs * fp;
                 ad += x * e0 + l2 * e2 + b3[i] * e3 + p4 * e4;
+                if (snd_custom) ax += x * kd2 + b1[i] * kd1 + l2 * kd3 + b3[i] * kd3 + p4 * kd4 + d[i] * kd0;
                 if (++k3 == FX_PAIR) {
                     t_s[t3] += as;
                     t_c[t3] += ac;
                     t_d[t3] += ad;
+                    t_x[t3] += ax;
                     t3++;
                     k3 = 0;
-                    as = ac = ad = 0.0f;
+                    as = ac = ad = ax = 0.0f;
                 }
             }
         } else
@@ -2710,6 +2722,7 @@ static void mix_chunk(uint32_t c, int filt, unsigned live)
         t_s[t3] += filt ? as : as * SEND_DRUMS;
         t_c[t3] += ac;
         t_d[t3] += ad;
+        t_x[t3] += ax;
     }
     if (gain_n || gain != 1.0f)
         for (i = 0, k3 = ph3, t3 = 0; i < c; i++) { /* (each pair at its last sample's gain) */
@@ -2734,8 +2747,8 @@ static void dub_buses_apply(void);
 static int filtering(void)
 {
     int r;
-    if (solo_bus >= 0 || mute_mask || mute_was || lvl_on)
-        return 1; /* (vx_solo, vx_mute, vx_level_set: the buses kept apart, the others zeroed or scaled in the mix) */
+    if (solo_bus >= 0 || mute_mask || mute_was || lvl_on || snd_custom)
+        return 1; /* (DUB/VNL: a send moved, the parts' buses apart too; vx_solo, vx_mute, vx_level_set: the buses kept apart, the others zeroed or scaled in the mix) */
     if (fx_off & VX_OFF_FILTERS)
         return 0;
     for (r = 0; r < NBUS; r++)
@@ -2963,6 +2976,7 @@ void vx_render(float *l, float *r, uint32_t n)
         uint32_t pos = 0;
         int filt;
         dub_buses_apply();
+        snd_custom = dubfx_sends_custom();
         filt = filtering();
         unsigned live = filt ? live_buses() : 0u;
         c = n - done < CHUNK ? n - done : CHUNK;
@@ -2977,6 +2991,7 @@ void vx_render(float *l, float *r, uint32_t n)
         memset(t_s, 0, sizeof t_s);
         memset(t_c, 0, sizeof t_c);
         memset(t_d, 0, sizeof t_d);
+        memset(t_x, 0, sizeof t_x);
         {
             float cd = fx_chorus_dry();
             cg += (cd - cg) * 0.25f; /* the chorus's dry scale, eased over a few chunks */
@@ -3035,8 +3050,13 @@ void vx_render(float *l, float *r, uint32_t n)
             pf_add(PF_BUS, t - pt);
             pt = t;
         }
-        dubfx_siren(ch_m, c);                  /* DUB/VNL: the dub siren joins the music, so the delay and reverb catch it */
-        fx_process_pairs(ch_m, ch_s, t_s, t_c, t_d, c, drums_kick_env());
+        dubfx_siren(ch_m, c, snd_custom ? sir_buf : NULL);   /* DUB/VNL: the dub siren joins the music, so the delay and reverb catch it */
+        if (snd_custom) { /* (and the DUB sends' sums, which the parts' mix alone made) */
+            uint32_t q;
+            for (q = 0; q < c; q++)
+                t_x[(ph3 + q) / FX_PAIR] += sir_buf[q];
+        }
+        fx_process_pairs(ch_m, ch_s, t_s, t_c, t_d, snd_custom ? t_x : NULL, c, drums_kick_env());
         for (k = 0; k < c; k++) {
             l[done + k] += ch_m[k];
             r[done + k] += ch_s[k];

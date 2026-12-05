@@ -66,8 +66,22 @@ and falls when it is let go. SELECT turns four pages, K1-K4 their values:
 | ENV / FILTER | attack | release | cutoff | resonance |
 | SEND | delay | reverb | drive | |
 
-The siren joins the music before the lo-fi chain's wet step, so the DUB delay and reverb (and its own sends) catch it. In the FX
+The siren joins the music before the lo-fi chain's wet step, so the DUB delay and reverb (and its own sends) catch it. Its level starts at 4
+(turn it up on the OSC page or in the FX page's SIREN). It plays with the song stopped too. In the FX
 mode the top white key plays it with four essential values (pitch, fall, LFO rate, level).
+
+### Stop, the DUB delay and reverb
+
+With the DUB delay or reverb on (or the siren sounding) the lo-fi chain stays open when the song is stopped: the echoes and the
+tail ring on (a delay with its feedback high sings until you switch it off). Switch them off and it fades and shuts as VNL-1's stop does.
+
+### Sends per part (the mixer's third page)
+
+ENV opens the mixer; SELECT to its second page (pad, texture) and once more opens the SENDS screen (SELECT back from the first part
+returns). SELECT picks the part (drums, bass, keys, lead, pad): K1 is its send into VNL-1's own chain (chorus, delay, plate; 100 % is
+what it always had; the bass had none, so its value is how much of the keys' it gets, 0 at the start), K2 its send into the DUB delay
+and reverb (100 % is the DUB's send as set on the delay and reverb). With a send moved the mix keeps the parts' buses apart, as it
+does when a part is soloed or its level changed; at the defaults the audio is bit for bit VNL-1's.
 
 ### The pedalboard (REC held)
 
@@ -80,7 +94,7 @@ the sends, so it cannot be changed from the panel.
 
 ### The home screen
 
-The simple home (now playing) has a smaller record and a small sound system in its corners: two subwoofer cones on the right moving
+The boot screen has the name, DUB/VNL, above a record in the middle, the cones in the corners. The simple home (now playing) has a smaller record and a small sound system in its corners: two subwoofer cones on the right moving
 with the kick and the bass (under about 150 Hz), two mid cones on the left moving with the mids and highs (over about 400 Hz), seen
 from above. The product name on the main screen reads DUB/VNL.
 

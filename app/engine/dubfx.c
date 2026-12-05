@@ -271,7 +271,7 @@ static const char *const SI_LAB[SIP_N][4] = {{"PITCH", "RISE", "FALL", "LEVEL"},
                                              {"RATE", "DEPTH", "SHAPE", "TREMOLO"},   /* (SHAPE: 0 the waveform's own, then SIW_*+1) */
                                              {"ATTACK", "RELEASE", "CUTOFF", "RESONANCE"},
                                              {"DELAY", "REVERB", "DRIVE", 0}};
-static volatile int16_t si_p[SIP_N][4] = {{35, 50, 50, 40}, {30, 25, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 0}};
+static volatile int16_t si_p[SIP_N][4] = {{35, 50, 50, 4}, {30, 25, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 0}};
 static volatile uint8_t si_gate, si_wave;
 static float si_amp, si_sw, si_ph, si_lfo, si_lp[2], si_nz, si_sh;   /* si_sh: the noise LFO's held value */
 static uint32_t si_rng = 12345u;
@@ -286,6 +286,7 @@ void dubfx_siren_key(int wave, int on)
 }
 int dubfx_siren_wave(void) { return si_wave; }
 int dubfx_siren_active(void) { return si_gate || si_amp > 0.001f; }
+int dubfx_keep(void) { return dl_on || rv_on || dubfx_siren_active(); }
 void dubfx_siren_knob(int page, int k, int detents)
 {
     if (page < 0 || page >= SIP_N || k < 0 || k > 3 || !SI_LAB[page][k]) return;
@@ -314,7 +315,7 @@ int dubfx_siren_text(int page, int k, char *out, int max)
 
 /* the siren, added to the music mono (n samples). Pitch: 100 Hz .. 2.3 kHz, rising while held (RISE semitones, over about
    half a second) and falling back over FALL; the LFO on the pitch and the amplitude; a low-pass; a drive */
-void dubfx_siren(float *m, uint32_t n)
+void dubfx_siren(float *m, uint32_t n, float *sx)
 {
     uint32_t i;
     int gate = si_gate, wave = si_wave, lshape;
@@ -322,6 +323,7 @@ void dubfx_siren(float *m, uint32_t n)
     if (!gate && si_amp < 0.0005f) {
         si_amp = 0.0f;
         si_sw = 0.0f;
+        if (sx) memset(sx, 0, n * sizeof *sx);
         return;
     }
     base = 100.0f * pow2(4.5f * SU(SIP_OSC, 0));
@@ -396,8 +398,28 @@ void dubfx_siren(float *m, uint32_t n)
         }
         if (drive > 0.0f) y = fm_tanhf(y * (1.0f + 6.0f * drive)) * 0.7f;
         m[i] += y;
+        if (sx) sx[i] = y;
     }
 }
+
+/* ----------------------------------------------------------------------------------------------- the sends --- */
+static volatile int16_t snd_fx[DS_N] = {50, 0, 50, 50, 50};        /* the bass: 0, it had none */
+static volatile int16_t snd_dub[DS_N] = {50, 50, 50, 50, 50};
+float dubfx_send_fx(int part) { return part >= 0 && part < DS_N ? 0.02f * (float)snd_fx[part] : 1.0f; }
+float dubfx_send_dub(int part) { return part >= 0 && part < DS_N ? 0.02f * (float)snd_dub[part] : 1.0f; }
+int dubfx_sends_custom(void)
+{
+    int p;
+    for (p = 0; p < DS_N; p++)
+        if (snd_fx[p] != (p == DS_BASS ? 0 : 50) || snd_dub[p] != 50) return 1;
+    return 0;
+}
+void dubfx_send_knob(int part, int which, int detents)
+{
+    if (part < 0 || part >= DS_N) return;
+    if (which) snd_dub[part] = step_val(snd_dub[part], detents); else snd_fx[part] = step_val(snd_fx[part], detents);
+}
+int dubfx_send_val(int part, int which) { return part < 0 || part >= DS_N ? 0 : which ? snd_dub[part] : snd_fx[part]; }
 
 /* ---------------------------------------------------------------------------------------------- the pedalboard --- */
 static volatile uint8_t pd_off;           /* a bit per pedal: bypassed */

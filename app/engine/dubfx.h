@@ -51,14 +51,25 @@ enum { SIW_SINE, SIW_SQUARE, SIW_TRIANGLE, SIW_SAW, SIW_ISAW, SIW_NOISE, SIW_N }
 enum { SIP_OSC, SIP_LFO, SIP_ENV, SIP_SEND, SIP_N };
 extern const char *const SIW_NAME[SIW_N];
 extern const char *const SIP_NAME[SIP_N];
-void dubfx_siren(float *m, uint32_t n);
+void dubfx_siren(float *m, uint32_t n, float *sx);   /* sx, if not NULL, gets the siren's own samples too (zeros when it is silent) */
 void dubfx_siren_key(int wave, int on);       /* a waveform's key down / up (the siren's own gate) */
 int dubfx_siren_wave(void);
 int dubfx_siren_active(void);                 /* sounding now (the key held, or still dying away) */
+int dubfx_keep(void);                         /* the DUB delay or reverb on, or the siren sounding: the lo-fi chain stays open when stopped */
 void dubfx_siren_knob(int page, int k, int detents);
 int dubfx_siren_val(int page, int k);         /* 0..100 */
 const char *dubfx_siren_label(int page, int k);
 int dubfx_siren_text(int page, int k, char *out, int max);
+
+/* the mixer's sends per part (ENV's second screen after the levels): each part's send into VNL-1's own chain (the chorus, the
+   delay, the plate: a factor of what the part had, 1 at 50) and into the DUB delay and reverb (a factor of the DUB's send, 1 at 50).
+   The bass had no send into the chain: its value is how much of the keys' it gets (0 at the start). At the defaults nothing changes. */
+enum { DS_DRUMS, DS_BASS, DS_KEYS, DS_LEAD, DS_PAD, DS_N };
+float dubfx_send_fx(int part);
+float dubfx_send_dub(int part);
+int dubfx_sends_custom(void);                 /* any send not at its start: the mix then keeps the parts' buses apart (voices.c) */
+void dubfx_send_knob(int part, int which, int detents);   /* which 0 the chain, 1 the DUB */
+int dubfx_send_val(int part, int which);      /* 0..100 */
 
 /* the REC pedalboard's stages: a pedal's bypass (the chain's order is the engine's, not the panel's) */
 enum { PD_NOISE, PD_FILTERS, PD_MUD, PD_COMP, PD_GLUE, PD_CHORUS, PD_DELAY, PD_REVERB, PD_N };

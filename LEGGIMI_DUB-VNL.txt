@@ -1,24 +1,26 @@
-DUB/VNL - quarto zip
+DUB/VNL - quinto zip
 ====================
-Decomprimi sopra il fork (stessi percorsi). Non c'e' app/fm1.toml: il tuo resta com'e'.
+Decomprimi sopra il fork (stessi percorsi). Non ci sono app/fm1.toml e VERSION (i tuoi restano). C'e' anche il workflow
+corretto (.github/workflows/build.yml: la versione e' "ultima release + 1", non dipende piu' da VERSION).
 
-CORRETTO
-- LFO della sirena: prima il knob SHAPE cambiava solo un numero poco udibile. Ora l'LFO SEGUE la forma d'onda del tasto (sine con
-  LFO sine, square con LFO square, saw, inverted saw; noise = LFO casuale a gradini). In pagina LFO, K3 SHAPE: "FOLLOWS KEY"
-  (default) oppure una forma scelta, una per scatto. La depth di default e' piu' alta (si sente). L'LFO riparte da zero a ogni tasto.
-- REVERSE: le scelte c'erano, ma 1/4 non era vera (superava il buffer dello stutter, ~0,43 s, e finiva uguale a 1/8). Ora:
-  1/32, 1/16, 1/8, MAX (tutto il buffer). Default 1/8.
+SISTEMATO
+- Coni dei sub a destra "storti" sul display vero: le loro immagini sforavano di 1 pixel oltre lo schermo (in simulatore
+  si tagliavano da sole). Ora stanno dentro i 240x240.
+- Riga di testo nascosta nella pagina FX: erano righe dello schermo non coperte da nessuna fascia (il testo di un'altra schermata
+  restava li'). Ora le fasce sono contigue su FX, SIREN (LFO) e REC.
+- SIREN: livello di partenza 4 (era 40; ora e' -20 dB, alzalo dal knob LEVEL). Suona anche con la musica in STOP.
+- STOP con DUB delay/reverb accesi (o la sirena che suona): la catena resta aperta, echi e code continuano (un delay con
+  feedback alto canta finche' non lo spegni). Spegnendoli, sfuma e si chiude come lo stop di VNL-1.
+- Boot: "DUB/VNL" sopra un vinile al centro, soundsystem negli angoli.
 
-PEDALI CON PARAMETRI (REC tenuto, poi K1-K4 sul pedale selezionato; 100 % = il valore di sempre di VNL-1):
-  NOISE livello (= livello texture del mixer) | CHORUS depth | DELAY return, feedback, tone | REVERB return, decay, damping
-  | DUB DLY / DUB REV i loro 4 valori. FILTERS, MUD, COMP, GLUE: nessun parametro (non ne hanno di sensati).
+NUOVO: MANDATE PER STRUMENTO
+- ENV (mixer) -> SELECT fino alla seconda pagina (pad, texture) -> ancora un click di SELECT = schermata SENDS. SELECT sceglie lo
+  strumento (drums, bass, keys, lead, pad), K1 = mandata agli FX di VNL-1 (chorus, delay, plate), K2 = mandata ai DUB (delay e
+  reverb). 100 % = come prima. Il basso non aveva mandata FX: li' 0 = niente, 100 = quanto le keys.
+  Tornare indietro: SELECT a sinistra dal primo strumento, oppure ENV.
+- Con una mandata spostata il mix tiene separati i bus (come con solo/mute): costa un po' di CPU in piu'; coi valori di
+  partenza l'audio resta identico bit per bit a VNL-1.
 
-HOME "SOUNDSYSTEM"
-- Vinile piu' piccolo a sinistra; testo spostato; nei 4 angoli i coni visti dall'alto: a DESTRA i sub (kick + basso, sotto ~150 Hz),
-  a SINISTRA i medi (sopra ~400 Hz, medi e alti). Pulsano col suono. Disegnati solo dal firmware (non nel mock web: il test di parity
-  ignora i 4 angoli).
-- Il nome del prodotto sulla schermata principale ora e' DUB/VNL.
-
-VERIFICATO (simulatore host): schermate, coni che si muovono, test della suite (restano i 5 rossi di sempre su Linux, parity ok),
-audio identico bit per bit a VNL-1 con tutto spento. NON VERIFICATO: dispositivo (build e CPU: i due inseguitori di banda sono
-due filtri a un polo per campione, trascurabili).
+VERIFICATO (simulatore host): stop con delay acceso (continua a suonare), sirena in stop, schermate (boot, sends, FX/LFO/REC),
+test della suite (restano i soliti 5 rossi su Linux; parity ok), identico a VNL-1 con tutto ai valori di partenza.
+NON VERIFICATO: dispositivo (display fisico, CPU con le mandate attive).

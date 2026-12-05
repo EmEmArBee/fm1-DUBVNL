@@ -211,6 +211,7 @@ static uint8_t pl_open;
 static uint8_t rings = 1; /* Rings' reverb and chorus (the default), or (fx_rings(0), host only) our plate and chorus */
 static float og = 1.0f; /* the plate's return level: 1, or falling to 0 after fx_stop */
 static uint8_t stopping;
+static uint8_t stopped_idle = 1;          /* DUB/VNL: the song is stopped (fx_stop), or none has played yet */
 
 static uint32_t xs(void)
 {
@@ -466,6 +467,7 @@ void fx_configure(int dust_lv, int noise, int ambience, int flavor)
     gl_on = 1;
     og = 1.0f;
     stopping = 0;
+    stopped_idle = 0;
 }
 
 void fx_land(void)
@@ -484,7 +486,8 @@ void fx_close(void)
 void fx_stop(void)
 {
     bo_t = 0.0f;
-    stopping = 1;
+    stopped_idle = 1;
+    if (!dubfx_keep()) stopping = 1;      /* DUB/VNL: with the DUB delay or reverb on (or the siren going) the effects stay open */
 }
 
 float fx_glue_db(void)
@@ -939,7 +942,7 @@ static inline float rd(const float *b, uint32_t mask, uint32_t w, float d)
    clip. The plate on the send; the chorus on the chords' bus and the tape delay on its send, their mid and side
    through the dust's low-pass (at their rate) and the duck's gain (its value at the block's end), so they sit in the
    dusted music. The state in locals. */
-static void wet_run(float *l, float *r, const float *s2, const float *c2, const float *d2, uint32_t n)
+static void wet_run(float *l, float *r, const float *s2, const float *c2, const float *d2, const float *x2, uint32_t n)
 {
     dubfx_wet_t dbx;   /* DUB/VNL: the panel's delay, reverb and effects; all identity when nothing is engaged */
     float dlpk, dfbk, dtt, dsm, rsm, ksd, ksr, dgl, dduck, dret, chm;
@@ -983,12 +986,15 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
     int wet = chorus || delay || ml != 0.0f || sl != 0.0f || el1 != 0.0f || er1 != 0.0f || el0 != 0.0f || er0 != 0.0f;
     for (i = 0; i < n; i++) {
         float ol, or_, f, x;
-        acc += ksr * l[i];   /* DUB/VNL: the master mix into the reverb and the delay (0 unless engaged) */
-        ad += ksd * l[i];
+        if (!x2) { /* DUB/VNL: the master mix into the reverb and the delay (0 unless engaged); with x2, the parts' (below) */
+            acc += ksr * l[i];
+            ad += ksd * l[i];
+        }
         if (++ph == 12u)
             ph = 0;
         if (!(ph & 1u)) { /* a pair complete: its sums in */
             acc += rsm * s2[t];
+            if (x2) { acc += ksr * x2[t]; ad += ksd * x2[t]; }
             ac += c2[t];
             ad += dsm * d2[t];
             t++;
@@ -1085,6 +1091,7 @@ static void wet_run(float *l, float *r, const float *s2, const float *c2, const 
     }
     if (ph & 1u) { /* a pair left open: its part so far carried */
         acc += rsm * s2[t];
+        if (x2) { acc += ksr * x2[t]; ad += ksd * x2[t]; }
         ac += c2[t];
         ad += dsm * d2[t];
     }
@@ -1127,13 +1134,22 @@ uint32_t fx_phase(void)
     return w_ph & 1u;
 }
 
-void fx_process_pairs(float *l, float *r, const float *s2, const float *c2, const float *d2, uint32_t n, float duck)
+void fx_process_pairs(float *l, float *r, const float *s2, const float *c2, const float *d2, const float *x2, uint32_t n, float duck)
 {
     uint32_t i;
     float dt = fm_clampf((duck - DUCK_THR) * (1.0f / (1.0f - DUCK_THR)), 0.0f, 1.0f);
+    if (stopped_idle) { /* DUB/VNL: stopped: the DUB delay and reverb (or the siren) keep the chain open; let go, it fades and shuts */
+        int keep = dubfx_keep();
+        if (keep && (stopping || !pl_open)) {
+            stopping = 0;
+            og = 1.0f;
+            pl_open = 1;
+        } else if (!keep && pl_open && !stopping)
+            stopping = 1;
+    }
     dust_run(l, n, dt * dt);
     if (wet_active())
-        wet_run(l, r, s2, c2, d2, n);
+        wet_run(l, r, s2, c2, d2, x2, n);
     else
         for (i = 0; i < n; i++)
             l[i] = r[i] = clip(l[i]);
@@ -1171,7 +1187,7 @@ void fx_process_buses(float *l, float *r, const float *ch, const float *dl, uint
                 t++;
             }
         }
-        fx_process_pairs(l + d, r + d, s2, c2, d2, b, duck);
+        fx_process_pairs(l + d, r + d, s2, c2, d2, NULL, b, duck);
         d += b;
     }
 }

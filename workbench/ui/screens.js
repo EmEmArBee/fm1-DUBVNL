@@ -243,18 +243,18 @@ export default {
     // shares its record, so the splash flows into it with only the text changing. Not on any control.
     splash: {
       title: "Splash",
-      fade: true,   // its text fades out into now playing's (app.c), the record staying
+      fade: true,   // its text fades out into now playing's (app.c)
+      // DUB/VNL: the name above a record in the middle, the speaker cones (app.c, ui/dubui.c) in the corners
       bands: [
-        { y: 0, h: 64, draw: [{ record: [0, 120, 104], value: "spin", color: "AMB", back: "VINYL", past: "LINE" }] },
-        { y: 64, h: 120, draw: [
-          { record: [0, 56, 104], value: "spin", color: "AMB", back: "VINYL", past: "LINE" },
-          { text: "vnl-1", font: "MARK", x: 118, y: 21, color: "WHITE" },     // its baseline at y 118
-          { rect: [120, 64, 90, 2], color: "AMB" },
-          // the tagline (Sam, 2026-11-13: "Generative LO-FI", one line); its words 6 px apart (the face's space is 2 px)
-          { text: "Generative", font: "XS", x: 120, y: 75, color: "GRAY" },
-          { text: "LO-FI", font: "XS", after: 6, y: 75, color: "GRAY" },
+        { y: 0, h: 88, draw: [
+          { text: "DUB/VNL", font: "L", x: 62, y: 34, color: "WHITE" },
+          { rect: [62, 72, 116, 2], color: "AMB" },
         ] },
-        { y: 184, h: 56, draw: [{ record: [0, -64, 104], value: "spin", color: "AMB", back: "VINYL", past: "LINE" }] },
+        { y: 88, h: 96, draw: [{ record: [120, 44, 40], value: "spin", color: "AMB", back: "VINYL", past: "LINE" }] },
+        { y: 184, h: 56, draw: [
+          { text: "Generative", font: "XS", x: 82, y: 8, color: "GRAY" },
+          { text: "LO-FI", font: "XS", after: 6, y: 8, color: "GRAY" },
+        ] },
       ],
       say: ["{APP}"],
     },

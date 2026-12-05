@@ -1193,7 +1193,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 seg = gap_left;
             gap_left -= seg;
         }
-        if (rs == RS_SONG || vx_sounding())   /* true silence once the last release, the plate's tail and the
+        if (rs == RS_SONG || vx_sounding() || dubfx_siren_active())   /* (DUB/VNL: the siren plays stopped too) true silence once the last release, the plate's tail and the
                                                   bed's fade are over */
             vx_render(mix_l + i, mix_r + i, seg);
         r_now += seg;
@@ -2637,7 +2637,7 @@ static void ui_host_draw(void)
     b.screen = id;
     b.act = ui_activity();
     ui_draw(&UI_SCREENS[id], &b, 0xFFFFFFFFu);
-    if (id == US_NOW && !splash_on)      /* DUB/VNL: the sound system's cones over the cleared corners */
+    if (id == US_NOW || id == US_SPLASH)   /* DUB/VNL: the sound system's cones over the cleared corners */
         dubui_cones(plat_ms());
 }
 
@@ -3411,7 +3411,7 @@ void app_frame(void)
                                             fade's step: the text alone */
         uint8_t was = ui_hnav.spin, was_fade = ui_hnav.fade, was_on = splash_on;
         spin_tick(now);
-        if (!ui.redraw && !rm.on && ui_host >= 0 && !splash_on && ui_shown_id() == US_NOW && !dubui_active())
+        if (!ui.redraw && !rm.on && ui_host >= 0 && (ui_shown_id() == US_NOW || ui_shown_id() == US_SPLASH) && !dubui_active())
             dubui_cones(now);            /* DUB/VNL: the sound system's cones */
         if ((ui_hnav.fade != was_fade || splash_on != was_on) && !ui.redraw && !rm.on && ui_host >= 0 && !dubui_active()) {
             uint32_t m_t0 = M_T(), m_r0 = pf_render_us(), dt;

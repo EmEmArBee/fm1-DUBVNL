@@ -6,6 +6,8 @@
    ENV  the Mixer (it was FX's in VNL-1)
    FX   the FX mode: eighteen effects played on the keys while held; hold one and K1-K4 shape it
    LFO  the DUB siren: six black keys play its waveforms; SELECT turns its four pages, K1-K4 their values
+   ENV, then SELECT past the second page: the SENDS screen: SELECT picks a part, K1 its send into VNL-1's own chain, K2 its
+        send into the DUB delay and reverb
    REC  held 0.6 s: the pedalboard, the chain's stages as pedals, the first ten white keys switch them; K1-K4 on the DUB
         pedals. A tap of REC is VNL-1's own (the Saved list)
    G# (any screen)  the DUB delay on / off; A# the DUB reverb. Held 0.5 s: the knobs go to it
@@ -23,6 +25,7 @@ static uint8_t du_focus;                /* who has the knobs */
 static uint8_t du_noise;                /* the noise key's mute */
 static uint8_t du_page;                 /* the siren's page */
 static uint8_t du_pedal;                /* the pedalboard's selected pedal */
+static uint8_t du_snd, du_snd_part;     /* the mixer's sends screen (ENV's third page), the part selected there */
 static uint32_t du_t[UI_KEYS];          /* when G# / A# went down */
 static uint32_t du_rec_t;               /* when REC went down */
 static uint8_t du_rec_eat;              /* REC's let-go to swallow after it left the pedalboard */
@@ -105,6 +108,7 @@ static void du_modes(int fx, int lfo, int rec)
     du_fx = (uint8_t)fx;
     du_lfo = (uint8_t)lfo;
     du_rec = (uint8_t)rec;
+    du_snd = 0;
     du_last_id = 0xFFFFFFFFu;            /* (drawn in full on entering) */
 }
 static void du_set_fx(ui_nav_t *n, int on) { (void)n; du_modes(on, 0, 0); }
@@ -311,6 +315,41 @@ static int dubui_press(ui_nav_t *n, int control, int detents)
 {
     int k = control - UI_CTL_KNOB(0);
     char t[UI_MSG], head[UI_MSG];
+    if (control == UI_CTL_ENCODER(EN_SELECT) && detents && !du_snd && !du_fx && !du_lfo && !du_rec &&
+        nav_id(n) == US_LEVELS_KNOBS2 && detents > 0) {         /* the mixer's second page, SELECT on: the sends */
+        du_modes(0, 0, 0);
+        du_snd = 1;
+        du_snd_part = 0;
+        say(n, "SENDS", "DRUMS");
+        return 1;
+    }
+    if (du_snd && control == UI_CTL_ENCODER(EN_SELECT) && detents) {   /* SELECT: the part; back past the first */
+        static const char *const PN[DS_N] = {"DRUMS", "BASS", "KEYS", "LEAD", "PAD"};
+        if (detents < 0 && du_snd_part == 0) {
+            du_snd = 0;
+            du_last_id = 0xFFFFFFFFu;
+            return 1;
+        }
+        du_snd_part = (uint8_t)(detents > 0 ? (du_snd_part + 1 < DS_N ? du_snd_part + 1 : DS_N - 1) : du_snd_part - 1);
+        du_last_id = 0xFFFFFFFFu;
+        say(n, "SENDS", PN[du_snd_part]);
+        return 1;
+    }
+    if (du_snd && control >= UI_CTL_KNOB(0) && control <= UI_CTL_KNOB(3) && detents) {   /* K1: the chain, K2: the DUB */
+        static const char *const PN[DS_N] = {"DRUMS", "BASS", "KEYS", "LEAD", "PAD"};
+        int k0 = control - UI_CTL_KNOB(0);
+        char t0[UI_MSG], h0[UI_MSG];
+        t0[0] = h0[0] = 0;
+        if (k0 > 1) { say(n, "SENDS", "K1 FX  K2 DUB"); return 1; }
+        dubfx_send_knob(du_snd_part, k0, detents);
+        du_itoa(t0, dubfx_send_val(du_snd_part, k0) * 2);
+        du_cat(t0, " %", UI_MSG);
+        du_cat(h0, PN[du_snd_part], UI_MSG);
+        du_cat(h0, k0 ? " DUB SEND" : " FX SEND", UI_MSG);
+        say(n, h0, t0);
+        du_last_id = 0xFFFFFFFFu;
+        return 1;
+    }
     if (control == UI_CTL_ENCODER(EN_SELECT) && detents && (du_lfo || du_rec)) {   /* SELECT: the siren's page, the pedal */
         if (du_lfo) {
             du_page = (uint8_t)((du_page + SIP_N + (detents > 0 ? 1 : SIP_N - 1)) % SIP_N);
@@ -379,7 +418,7 @@ static int dubui_press(ui_nav_t *n, int control, int detents)
     return 0;
 }
 
-static int dubui_active(void) { return du_fx || du_lfo || du_rec; }
+static int dubui_active(void) { return du_fx || du_lfo || du_rec || du_snd; }
 
 /* the lights: G# and A# while their DUB is on, D while the noise plays; in the FX mode FX's button and the effect keys (the
    ones held blink); in the LFO mode LFO's button and the six waveform keys; in the REC mode REC's button and the pedals' keys */
@@ -440,7 +479,7 @@ static const char *du_target(char *t)
 
 static uint32_t du_signature(const ui_nav_t *n)
 {
-    uint32_t h = 2166136261u, v[48];
+    uint32_t h = 2166136261u, v[56];
     int i, c = 0;
     v[c++] = (uint32_t)dubfx_held();
     v[c++] = du_roles_all();
@@ -454,7 +493,8 @@ static uint32_t du_signature(const ui_nav_t *n)
     }
     for (i = 0; i < PD_N; i++) v[c++] = (uint32_t)dubfx_pedal_is_on(i);
     v[c++] = (uint32_t)(dubfx_pedal_val(du_pedal, 0) | dubfx_pedal_val(du_pedal, 1) << 8 | dubfx_pedal_val(du_pedal, 2) << 16);
-    v[c++] = (uint32_t)(dubfx_siren_wave() | dubfx_siren_active() << 4);
+    v[c++] = (uint32_t)(dubfx_siren_wave() | dubfx_siren_active() << 4 | du_snd << 5 | du_snd_part << 6);
+    for (i = 0; i < DS_N; i++) v[c++] = (uint32_t)(dubfx_send_val(i, 0) | dubfx_send_val(i, 1) << 8);
     v[c++] = n->msg_until && n->now < n->msg_until ? n->msg_until : 0u;
     for (i = 0; i < c; i++)
         h = (h ^ v[i]) * 16777619u;
@@ -495,7 +535,7 @@ static void du_si_txt(int k, char *t) { dubfx_siren_text(du_page, k, t, 16); }
 
 static void du_header(const ui_nav_t *n, const char *title, const char *right, int right_lit)
 {
-    cv_begin(240, 34, UI_COLORS[UC_BLACK]);
+    cv_begin(240, 36, UI_COLORS[UC_BLACK]);
     cv_text(4, 8, &FONT_B, title, UI_COLORS[UC_WHITE]);
     cv_text(236 - text_w(&FONT_T, right), 4, &FONT_T, right, right_lit ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);
     if (n->msg_until && n->now < n->msg_until) {
@@ -512,7 +552,7 @@ static void du_draw_fx(const ui_nav_t *n)
     uint32_t held = (uint32_t)dubfx_held();
     du_target(t);
     du_header(n, "FX", t, du_roles_all() != 0);
-    cv_begin(240, 98, UI_COLORS[UC_BLACK]);              /* the eighteen effects, five a row */
+    cv_begin(240, 100, UI_COLORS[UC_BLACK]);             /* the eighteen effects, five a row */
     for (i = 0; i < 18; i++) {
         int fx = DU_GRID[i], col = i % DU_COLS, row = i / DU_COLS, lit = held >> fx & 1u;
         int32_t x = 1 + col * 48, y = 1 + row * 24;
@@ -572,14 +612,14 @@ static void du_draw_lfo(const ui_nav_t *n)
         cv_text(x + 36, y + 9, &FONT_T, SIW_NAME[w], lit ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
     }
     ui_send(36);
-    cv_begin(240, 24, UI_COLORS[UC_BLACK]);              /* the four pages (SELECT turns them) */
+    cv_begin(240, 26, UI_COLORS[UC_BLACK]);              /* the four pages (SELECT turns them) */
     for (i = 0; i < SIP_N; i++) {
         int32_t x = 2 + i * 59;
         cv_rect(x, 2, 57, 20, i == du_page ? UI_COLORS[UC_HI] : UI_COLORS[UC_LINE]);
         du_text_c(x + 28, 6, &FONT_T, SIP_NAME[i], i == du_page ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
     }
-    ui_send(102);
-    du_draw_four(128, 112, SIP_NAME[du_page], "K1-K4", 1, 0, du_si_lab, du_si_txt);
+    ui_send(100);
+    du_draw_four(126, 114, SIP_NAME[du_page], "K1-K4", 1, 0, du_si_lab, du_si_txt);
 }
 
 static void du_draw_rec(const ui_nav_t *n)
@@ -590,7 +630,7 @@ static void du_draw_rec(const ui_nav_t *n)
     du_cat(t, DU_PEDAL_NAME[du_pedal], 24);
     du_header(n, "REC", t, 1);
     for (row = 0; row < 2; row++) {                       /* ten pedals, five a row: LED, name, footswitch */
-        cv_begin(240, 102, UI_COLORS[UC_BLACK]);
+        cv_begin(240, row == 0 ? 103 : 101, UI_COLORS[UC_BLACK]);
         for (col = 0; col < 5; col++) {
             int p = row * 5 + col, on = du_pedal_on(p), sel = p == du_pedal, dub = p >= 8;
             int32_t x = 1 + col * 48, y = 2;
@@ -604,8 +644,43 @@ static void du_draw_rec(const ui_nav_t *n)
             du_text_c(x + 23, y + 52, &FONT_T, DU_PEDAL_NAME[p], UI_COLORS[UC_WHITE]);
             cv_rect(x + 14, y + 70, 18, 18, on ? UI_COLORS[UC_HI] : UI_COLORS[UC_DIM]);     /* the footswitch */
         }
-        ui_send(row == 0 ? 34 : 136);
+        ui_send(row == 0 ? 36 : 139);
     }
+}
+
+
+/* the sends: five parts side by side, two bars each (the chain's, the DUB's); 50 is the start (the bass's chain bar starts empty) */
+static void du_draw_snd(const ui_nav_t *n)
+{
+    static const char *const PN[DS_N] = {"DRUMS", "BASS", "KEYS", "LEAD", "PAD"};
+    int p;
+    char t[12];
+    du_header(n, "SENDS", PN[du_snd_part], 1);
+    cv_begin(240, 128, UI_COLORS[UC_BLACK]);
+    for (p = 0; p < DS_N; p++) {
+        int32_t x = 2 + p * 48;
+        int w, sel = p == du_snd_part;
+        cv_rect(x, 0, 46, 126, sel ? UI_COLORS[UC_WHITE] : UI_COLORS[UC_LINE]);
+        cv_rect(x + 1, 1, 44, 124, UI_COLORS[UC_BLACK]);
+        du_text_c(x + 23, 4, &FONT_T, PN[p], sel ? UI_COLORS[UC_WHITE] : UI_COLORS[UC_DIM]);
+        for (w = 0; w < 2; w++) {
+            int v = dubfx_send_val(p, w), hgt = v;                 /* 0..100 px */
+            int32_t bx = x + 6 + w * 20;
+            cv_rect(bx, 18, 12, 100, UI_COLORS[UC_LINE]);
+            if (hgt) cv_rect(bx, 18 + 100 - hgt, 12, hgt, w ? UI_COLORS[UC_HI] : UI_COLORS[UC_AMB]);
+            du_itoa(t, v * 2);
+            du_text_c(bx + 6, 104, &FONT_T, t, v ? UI_COLORS[UC_WHITE] : UI_COLORS[UC_GRAY]);
+        }
+    }
+    ui_send(36);
+    cv_begin(240, 76, UI_COLORS[UC_BLACK]);
+    cv_text(8, 6, &FONT_T, "K1 FX SEND", UI_COLORS[UC_AMB]);
+    cv_text(96, 6, &FONT_T, "(VNL-1'S CHORUS, DELAY, PLATE)", UI_COLORS[UC_DIM]);
+    cv_text(8, 22, &FONT_T, "K2 DUB SEND", UI_COLORS[UC_HI]);
+    cv_text(96, 22, &FONT_T, "(THE DUB DELAY AND REVERB)", UI_COLORS[UC_DIM]);
+    cv_text(8, 42, &FONT_T, "SELECT: PART   100 % IS AS BEFORE", UI_COLORS[UC_GRAY]);
+    cv_text(8, 56, &FONT_T, du_snd_part == DS_BASS ? "THE BASS HAD NO FX SEND: 0 IS NONE" : "ENV: BACK", UI_COLORS[UC_GRAY]);
+    ui_send(164);
 }
 
 /* a redraw only when something changed (the panel's state or the message) or the screen was just entered */
@@ -615,7 +690,8 @@ static void dubui_draw(const ui_nav_t *n)
     if (du_last_id == 0xFFFFFFFEu && sig == du_sig) return;
     du_last_id = 0xFFFFFFFEu;
     du_sig = sig;
-    if (du_lfo) du_draw_lfo(n);
+    if (du_snd) du_draw_snd(n);
+    else if (du_lfo) du_draw_lfo(n);
     else if (du_rec) du_draw_rec(n);
     else du_draw_fx(n);
 }
@@ -659,7 +735,7 @@ static void du_cone(int32_t cx, int32_t cy, int32_t R, int amp)
 
 static void dubui_cones(uint32_t now)
 {
-    static const int16_t CX[4] = {24, 24, 212, 212}, CY[4] = {24, 216, 28, 212}, CR[4] = {21, 21, 27, 27};
+    static const int16_t CX[4] = {24, 24, 211, 211}, CY[4] = {24, 216, 28, 211}, CR[4] = {21, 21, 27, 27};
     int i, a[4], qs, qm;
     if (!du_cone_force && now - du_cone_t < 40u) return;
     du_cone_t = now;
