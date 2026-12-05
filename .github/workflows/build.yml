@@ -1,9 +1,10 @@
 # Builds the DUB/VNL firmware (.fwsc, installable on an FM-1) on GitHub's machines, which can reach JieLi's
 # toolchain server. Also builds the host simulator and runs the DUB/VNL and basic scenarios.
 # Result: Actions tab > the run > "Artifacts" > dub-vnl-firmware.
-# A new number in the file VERSION (e.g. 1.0.0) makes the GitHub release "DUB/VNL X.Y.Z", tag vX.Y.Z, with
-# dub-vnl-X.Y.Z.fwsc (a release build, identity FM-1_95 + XXYYZZ). A tag vX.Y.Z pushed does too.
-# Each push to main raises the patch number of VERSION by one (a commit by github-actions, which does not run this again).
+# The GitHub release "DUB/VNL X.Y.Z", tag vX.Y.Z, carries dub-vnl-X.Y.Z.fwsc (a release build, identity FM-1_95 + XXYYZZ).
+# A tag vX.Y.Z pushed makes that version. To change the major.minor, put it in VERSION (e.g. 1.1.0).
+# Every run (a push to main, or Run workflow on any branch) makes the next patch number after the highest tag of the same
+# major.minor (VERSION says which): v1.0.3 exists, the next run makes v1.0.4. Nothing is committed back.
 name: Build firmware
 
 on:
@@ -28,31 +29,35 @@ jobs:
         with:
           submodules: recursive
 
-      # Automatically increment patch version on main
-      - name: Auto-increment version
-        if: github.ref == 'refs/heads/main'
+      # The version of this build: the highest release tag with the same major.minor as VERSION, plus one patch (VERSION
+      # only gives the major.minor, and the patch if there is no tag yet). It no longer depends on VERSION being bumped and
+      # committed, on the branch the run is on, or on what a file upload left in VERSION. A pushed tag vX.Y.Z is its own version.
+      - name: Version
         run: |
           set -e
-          V=$(tr -d ' \n' < VERSION)
-
-          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Invalid VERSION format: $V"
+          BASE=$(tr -d ' \n' < VERSION)
+          if ! [[ "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid VERSION format: $BASE"
             exit 1
           fi
-
-          IFS='.' read -r MAJOR MINOR PATCH <<< "$V"
-          PATCH=$((PATCH + 1))
-          NEW="$MAJOR.$MINOR.$PATCH"
-
-          echo "$NEW" > VERSION
-
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git add VERSION
-          git commit -m "Bump version to $NEW"
-          git push origin HEAD:main
-
-          echo "::notice title=Version::DUB/VNL $NEW"
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              V="${GITHUB_REF#refs/tags/v}"
+              ;;
+            *)
+              MM="${BASE%.*}"
+              git fetch --tags --quiet origin || true
+              LAST=$(git tag -l "v${MM}.*" | sed 's/^v//' | sort -V | tail -1)
+              if [ -z "$LAST" ]; then
+                V="$BASE"
+              else
+                NEXT="${LAST%.*}.$(( ${LAST##*.} + 1 ))"
+                V=$(printf '%s\n%s\n' "$BASE" "$NEXT" | sort -V | tail -1)
+              fi
+              ;;
+          esac
+          echo "VERSION_NEW=$V" >> "$GITHUB_ENV"
+          echo "::notice title=Version::DUB/VNL $V (last tag: ${LAST:-none})"
 
       - name: Tools
         run: |
@@ -109,16 +114,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          V="$(tr -d ' \n' < VERSION)"
-
-          case "$GITHUB_REF" in
-            refs/tags/v*) V="${GITHUB_REF#refs/tags/v}" ;;
-          esac
+          V="$VERSION_NEW"
 
           export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain" AC79_SDK="$HOME/.jieli/ac79-sdk"
           ./build.sh --release "$V"
 
-          if ! gh release view "v$V" >/dev/null 2>&1; then
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "::warning title=release::v$V already exists: no new release (delete it or its tag to rebuild it)"
+          else
             gh release create "v$V" "app/build/dub-vnl-$V.fwsc" \
               --title "DUB/VNL $V" \
               --target "$GITHUB_SHA" \
@@ -129,7 +132,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dub-vnl-firmware
+          name: dub-vnl-firmware-${{ env.VERSION_NEW }}
           path: |
             app/build/*.fwsc
             app/build/*.bin
