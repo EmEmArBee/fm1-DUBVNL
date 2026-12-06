@@ -43,6 +43,9 @@ static const int8_t DU_KEYFX[UI_KEYS] = {
 /* the siren's waveform each key plays in the LFO mode, plus one: F#, G#, A# of the middle group, C#, D#, F# of the top */
 static const int8_t DU_KEYWAVE[UI_KEYS] = {[13] = SIW_SINE + 1, [15] = SIW_SQUARE + 1, [17] = SIW_TRIANGLE + 1,
                                            [20] = SIW_SAW + 1, [22] = SIW_ISAW + 1, [25] = SIW_NOISE + 1};
+/* the white-noise risers' kind each key plays in the LFO mode, plus one: the top C D E F, 2, 4, 8, 16 beats */
+static const int8_t DU_KEYRISER[UI_KEYS] = {[19] = 1, [21] = 2, [23] = 3, [24] = 4};
+static uint8_t du_ri_key;               /* the riser key pressed last (it blinks while its riser sounds) */
 /* the first ten white keys (F G A B C D E F G A) are the pedals, left to right */
 static const int8_t DU_PEDALKEY[DU_PEDALS] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16};
 static const char *const DU_PEDAL_NAME[DU_PEDALS] = {"NOISE", "FILTERS", "MUD", "COMP", "GLUE", "CHORUS", "DELAY", "REVERB",
@@ -189,6 +192,15 @@ static int dubui_key(ui_nav_t *n, int key, int down, uint32_t ms)
         if (down) say(n, "DUB SIREN", SIW_NAME[DU_KEYWAVE[key] - 1]);
         return 1;
     }
+    if (du_lfo && DU_KEYRISER[key]) {                           /* a riser a press (its let-go does nothing) */
+        static const char *const RN[4] = {"RISER 2 BEATS", "RISER 4 BEATS", "RISER 8 BEATS", "RISER 16 BEATS"};
+        if (down) {
+            dubfx_riser(DU_KEYRISER[key] - 1);
+            du_ri_key = (uint8_t)key;
+            say(n, "DUB SIREN", RN[DU_KEYRISER[key] - 1]);
+        }
+        return 1;
+    }
     if (key == DU_TOP_KEY && !du_fx) return 1;                  /* VNL-1's held stutter: out of the way (FX has STUTTER) */
     if (key == DU_DELAY_KEY || key == DU_REVERB_KEY) {          /* any screen */
         if (down) du_t[key] = ms;
@@ -311,6 +323,19 @@ static void du_dub_knob(ui_nav_t *n, int which, int k, int detents)
     }
 }
 
+/* the screens whose own K1-K4 are their point (a part's parameters, the mixer's levels, the settings): the DUB focus leaves them */
+static int du_screen_owns_knobs(int id)
+{
+    switch (id) {
+    case US_LEVELS: case US_LEVELS_KNOBS: case US_LEVELS_KNOBS2: case US_PREFS: case US_P_BASS: case US_P_COMP:
+    case US_P_COMP_MORE: case US_P_DRUMS: case US_P_DRUMS_MORE: case US_P_LEAD: case US_P_LEAD_MORE: case US_P_PAD:
+    case US_P_SONG: case US_P_SONG3: case US_P_SONG_MORE: case US_P_TEXTURE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static int dubui_press(ui_nav_t *n, int control, int detents)
 {
     int k = control - UI_CTL_KNOB(0);
@@ -409,6 +434,7 @@ static int dubui_press(ui_nav_t *n, int control, int detents)
         say(n, head, t);
         return 1;
     }
+    if (du_screen_owns_knobs(nav_id(n)) && !du_fx) return 0;    /* (on those screens the knobs are the screen's, a DUB on or not) */
     if (du_focus == DU_FOCUS_DELAY && dubfx_delay_is_on()) { du_dub_knob(n, DU_FOCUS_DELAY, k, detents); return 1; }
     if (du_focus == DU_FOCUS_REVERB && dubfx_reverb_is_on()) { du_dub_knob(n, DU_FOCUS_REVERB, k, detents); return 1; }
     if (du_fx) {                                                /* nothing held: a hint, the knobs left alone */
@@ -439,11 +465,16 @@ static void dubui_lights(uint32_t *on, uint32_t *blink, uint32_t *btn, int secti
     }
     if (du_lfo) {
         *btn |= 1u << B_LFO;
-        for (k = 0; k < UI_KEYS; k++)
+        for (k = 0; k < UI_KEYS; k++) {
             if (DU_KEYWAVE[k]) {
                 *on |= 1u << k;
-                if (DU_KEYWAVE[k] - 1 == dubfx_siren_wave() && dubfx_siren_active()) *blink |= 1u << k;
+                if (DU_KEYWAVE[k] - 1 == dubfx_siren_wave() && (dubfx_siren_active() && !dubfx_riser_active())) *blink |= 1u << k;
             }
+            if (DU_KEYRISER[k]) {
+                *on |= 1u << k;
+                if (k == du_ri_key && dubfx_riser_active()) *blink |= 1u << k;
+            }
+        }
     }
     if (du_rec) {
         *btn |= 1u << B_REC;
@@ -614,9 +645,9 @@ static void du_draw_lfo(const ui_nav_t *n)
     ui_send(36);
     cv_begin(240, 26, UI_COLORS[UC_BLACK]);              /* the four pages (SELECT turns them) */
     for (i = 0; i < SIP_N; i++) {
-        int32_t x = 2 + i * 59;
-        cv_rect(x, 2, 57, 20, i == du_page ? UI_COLORS[UC_HI] : UI_COLORS[UC_LINE]);
-        du_text_c(x + 28, 6, &FONT_T, SIP_NAME[i], i == du_page ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
+        int32_t x = 2 + i * 47;
+        cv_rect(x, 2, 45, 20, i == du_page ? UI_COLORS[UC_HI] : UI_COLORS[UC_LINE]);
+        du_text_c(x + 22, 6, &FONT_T, SIP_NAME[i], i == du_page ? UI_COLORS[UC_BLACK] : UI_COLORS[UC_WHITE]);
     }
     ui_send(100);
     du_draw_four(126, 114, SIP_NAME[du_page], "K1-K4", 1, 0, du_si_lab, du_si_txt);

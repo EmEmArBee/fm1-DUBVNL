@@ -48,11 +48,14 @@ float dubfx_meter_mid(void);
    filter and sends into the delay and the reverb. Added to the music before the lo-fi chain's wet step (voices.c), so
    the DUB delay and reverb catch it. Four pages of four values; the FX page's SIREN shows four of them. */
 enum { SIW_SINE, SIW_SQUARE, SIW_TRIANGLE, SIW_SAW, SIW_ISAW, SIW_NOISE, SIW_N };
-enum { SIP_OSC, SIP_LFO, SIP_ENV, SIP_SEND, SIP_N };
+enum { SIP_OSC, SIP_LFO, SIP_ENV, SIP_SEND, SIP_RISER, SIP_N };
 extern const char *const SIW_NAME[SIW_N];
 extern const char *const SIP_NAME[SIP_N];
 void dubfx_siren(float *m, uint32_t n, float *sx);   /* sx, if not NULL, gets the siren's own samples too (zeros when it is silent) */
 void dubfx_siren_key(int wave, int on);       /* a waveform's key down / up (the siren's own gate) */
+void dubfx_riser(int kind);                   /* a white-noise riser, kind 0..3 (the keys C D E F of the top): 2, 4, 8, 16 beats of the song's tempo */
+int dubfx_riser_active(void);
+
 int dubfx_siren_wave(void);
 int dubfx_siren_active(void);                 /* sounding now (the key held, or still dying away) */
 int dubfx_keep(void);                         /* the DUB delay or reverb on, or the siren sounding: the lo-fi chain stays open when stopped */

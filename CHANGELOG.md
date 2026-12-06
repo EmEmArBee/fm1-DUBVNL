@@ -21,6 +21,10 @@ A fork with an FX section after GIO-1, a DUB delay and a DUB reverb (DUB-VNL.md)
 - Sends per part (the mixer's third page): into VNL-1's own chain and into the DUB delay and reverb.
 - The boot screen: DUB/VNL above a record in the middle, the cones in the corners; the FX screen's stray text line and the right cones'
   skew on the device fixed (bands contiguous, canvases inside the screen).
+- The siren: OSC starts at pitch 50, rise 0, fall 0; the SEND page's K4 sets how a press starts (from zero, as it fell, resume); a RISER
+  page and four white-noise risers (top C D E F, 2, 4, 8, 16 beats of the tempo, random in character).
+- The DUB delay's and reverb's hold on K1-K4 leaves the screens whose knobs are their own (a part's edit pages, the mixer's levels,
+  the settings): EDIT's knobs work with a DUB on.
 - With nothing held and both DUBs off, the audio is bit for bit VNL-1's.
 
 ## 0.9.2 (2026-11-14)

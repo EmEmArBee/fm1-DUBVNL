@@ -1,26 +1,28 @@
-DUB/VNL - quinto zip
-====================
-Decomprimi sopra il fork (stessi percorsi). Non ci sono app/fm1.toml e VERSION (i tuoi restano). C'e' anche il workflow
-corretto (.github/workflows/build.yml: la versione e' "ultima release + 1", non dipende piu' da VERSION).
+DUB/VNL - sesto zip
+===================
+Decomprimi sopra il fork (stessi percorsi). Non ci sono app/fm1.toml e VERSION.
 
-SISTEMATO
-- Coni dei sub a destra "storti" sul display vero: le loro immagini sforavano di 1 pixel oltre lo schermo (in simulatore
-  si tagliavano da sole). Ora stanno dentro i 240x240.
-- Riga di testo nascosta nella pagina FX: erano righe dello schermo non coperte da nessuna fascia (il testo di un'altra schermata
-  restava li'). Ora le fasce sono contigue su FX, SIREN (LFO) e REC.
-- SIREN: livello di partenza 4 (era 40; ora e' -20 dB, alzalo dal knob LEVEL). Suona anche con la musica in STOP.
-- STOP con DUB delay/reverb accesi (o la sirena che suona): la catena resta aperta, echi e code continuano (un delay con
-  feedback alto canta finche' non lo spegni). Spegnendoli, sfuma e si chiude come lo stop di VNL-1.
-- Boot: "DUB/VNL" sopra un vinile al centro, soundsystem negli angoli.
+BUG EDIT (knob "latchati"): ripreso e riprodotto. Con il DUB delay o reverb acceso, i knob K1-K4 andavano al DUB su OGNI
+schermata, anche nelle pagine EDIT delle parti: in EDIT giravi K1 e cambiava il delay (messaggio "DLY TIME"), non la key.
+Ora nelle schermate dove i knob sono "della schermata" (pagine EDIT delle parti, livelli del mixer, impostazioni) il DUB li lascia
+stare, acceso o no. Restano ai DUB nelle altre (home, principale, ecc.).
 
-NUOVO: MANDATE PER STRUMENTO
-- ENV (mixer) -> SELECT fino alla seconda pagina (pad, texture) -> ancora un click di SELECT = schermata SENDS. SELECT sceglie lo
-  strumento (drums, bass, keys, lead, pad), K1 = mandata agli FX di VNL-1 (chorus, delay, plate), K2 = mandata ai DUB (delay e
-  reverb). 100 % = come prima. Il basso non aveva mandata FX: li' 0 = niente, 100 = quanto le keys.
-  Tornare indietro: SELECT a sinistra dal primo strumento, oppure ENV.
-- Con una mandata spostata il mix tiene separati i bus (come con solo/mute): costa un po' di CPU in piu'; coi valori di
-  partenza l'audio resta identico bit per bit a VNL-1.
+LFO / SIREN
+- OSC: PITCH parte a 50, RISE e FALL a 0 (LEVEL resta 4).
+- Pagina SEND, K4 = START (uno scatto per scelta): FROM ZERO (ogni pressione riparte dal pitch di base), AS IT FELL (continua da
+  dove era arrivata la discesa: e' il comportamento di prima), RESUME (al rilascio il pitch resta dov'era e l'LFO non si azzera:
+  alla pressione dopo riprende da li').
+- Nuova pagina RISER (5 pagine ora, SELECT le gira): LEVEL, LENGTH (x0.5 ... x2), BRIGHT, RANDOM.
+- Risers white noise sui tasti ALTI DO, RE, MI, FA (in modalita' LFO, una pressione = un riser, tempo del brano):
+  DO 2 battute (sweep corto passa-alto), RE 4 (sweep a banda risonante + tremolo random), MI 8 (sweep a banda "a gradini" random
+  che si infittiscono), FA 16 (lungo crescendo, cutoff che svolazza a gradini random). Ogni pressione estrae il suo random (RANDOM
+  lo scala). Passano da DUB delay/reverb come la sirena (mandate della pagina SEND).
 
-VERIFICATO (simulatore host): stop con delay acceso (continua a suonare), sirena in stop, schermate (boot, sends, FX/LFO/REC),
-test della suite (restano i soliti 5 rossi su Linux; parity ok), identico a VNL-1 con tutto ai valori di partenza.
-NON VERIFICATO: dispositivo (display fisico, CPU con le mandate attive).
+I CINQUE TEST ROSSI (song, clash, ui, candidates, kits-native): sono i test "unitari" del motore del brano di VNL-1, che lo
+script tests/run_tests.sh compila con il compilatore di questo Linux. Si fermano in compilazione o link su file che non ho
+toccato (avvisi del gcc nuovo trattati come errori, flag della libreria matematica mancante). Non riguardano il firmware che
+installi: gli scenari che girano sul motore vero, le schermate e il confronto con il mock (parity) sono tutti verdi, e con gli
+effetti spenti l'audio e' identico bit per bit a VNL-1. Probabilmente sul Mac dell'autore passano; qui non posso confermarlo.
+
+VERIFICATO (simulatore host): EDIT con DUB acceso (ora K1 cambia la key), risers (lunghezze 1,5/3/5,9/11,8 s a 81 BPM, salita e
+coda), START, pagina RISER, scenari. NON VERIFICATO: dispositivo.

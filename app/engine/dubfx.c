@@ -266,14 +266,16 @@ static inline float svf_f(float fc)
 
 /* ----------------------------------------------------------------------------------------------- the siren --- */
 const char *const SIW_NAME[SIW_N] = {"SINE", "SQUARE", "TRIANGLE", "SAW", "INV SAW", "NOISE"};
-const char *const SIP_NAME[SIP_N] = {"OSC", "LFO", "ENV / FILTER", "SEND"};
+const char *const SIP_NAME[SIP_N] = {"OSC", "LFO", "ENV", "SEND", "RISER"};
 static const char *const SI_LAB[SIP_N][4] = {{"PITCH", "RISE", "FALL", "LEVEL"},
                                              {"RATE", "DEPTH", "SHAPE", "TREMOLO"},   /* (SHAPE: 0 the waveform's own, then SIW_*+1) */
                                              {"ATTACK", "RELEASE", "CUTOFF", "RESONANCE"},
-                                             {"DELAY", "REVERB", "DRIVE", 0}};
-static volatile int16_t si_p[SIP_N][4] = {{35, 50, 50, 4}, {30, 25, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 0}};
+                                             {"DELAY", "REVERB", "DRIVE", "START"},   /* (START: 0 from zero, 1 as it fell, 2 resume) */
+                                             {"LEVEL", "LENGTH", "BRIGHT", "RANDOM"}};
+static volatile int16_t si_p[SIP_N][4] = {{50, 0, 0, 4}, {30, 25, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 1}, {25, 50, 50, 50}};
 static volatile uint8_t si_gate, si_wave;
 static float si_amp, si_sw, si_ph, si_lfo, si_lp[2], si_nz, si_sh;   /* si_sh: the noise LFO's held value */
+static float ri_amp;                                                 /* the riser's level now (below) */
 static uint32_t si_rng = 12345u;
 
 #define SU(p, k) ((float)si_p[p][k] * 0.01f)
@@ -281,11 +283,16 @@ static uint32_t si_rng = 12345u;
 void dubfx_siren_key(int wave, int on)
 {
     if (wave >= 0 && wave < SIW_N) si_wave = (uint8_t)wave;
-    if (on && !si_gate) si_lfo = 0.0f;                    /* (the LFO starts with the key: a square starts high) */
+    if (on && !si_gate) {
+        int mode = si_p[SIP_SEND][3];                     /* START: 0 from zero, 1 as it fell, 2 resume where it was */
+        if (mode == 0) si_sw = 0.0f;
+        if (mode < 2) si_lfo = 0.0f;                      /* (the LFO starts with the key: a square starts high) */
+    }
     si_gate = (uint8_t)(on != 0);
 }
 int dubfx_siren_wave(void) { return si_wave; }
-int dubfx_siren_active(void) { return si_gate || si_amp > 0.001f; }
+int dubfx_riser_active(void);
+int dubfx_siren_active(void) { return si_gate || si_amp > 0.001f || dubfx_riser_active(); }
 int dubfx_keep(void) { return dl_on || rv_on || dubfx_siren_active(); }
 void dubfx_siren_knob(int page, int k, int detents)
 {
@@ -293,6 +300,11 @@ void dubfx_siren_knob(int page, int k, int detents)
     if (page == SIP_LFO && k == 2) {                         /* the shape: one choice a detent */
         int v = si_p[page][k] + (detents > 0 ? 1 : -1);
         si_p[page][k] = (int16_t)(v < 0 ? 0 : v > SIW_N ? SIW_N : v);
+        return;
+    }
+    if (page == SIP_SEND && k == 3) {                        /* the start: from zero, as it fell, resume */
+        int v = si_p[page][k] + (detents > 0 ? 1 : -1);
+        si_p[page][k] = (int16_t)(v < 0 ? 0 : v > 2 ? 2 : v);
         return;
     }
     si_p[page][k] = step_val(si_p[page][k], detents);
@@ -304,6 +316,8 @@ int dubfx_siren_text(int page, int k, char *out, int max)
     int v = dubfx_siren_val(page, k), n = 0;
     char t[4];
     if (page == SIP_LFO && k == 2) return put(out, max, v == 0 ? "FOLLOWS KEY" : SIW_NAME[v - 1]);
+    if (page == SIP_SEND && k == 3) return put(out, max, v == 0 ? "FROM ZERO" : v == 1 ? "AS IT FELL" : "RESUME");
+    if (page == SIP_RISER && k == 1) return put(out, max, v < 17 ? "X0.5" : v < 34 ? "X0.7" : v < 67 ? "X1" : v < 84 ? "X1.5" : "X2");
     if (v >= 100) t[n++] = '1', t[n++] = '0', t[n++] = '0';
     else {
         if (v >= 10) t[n++] = (char)('0' + v / 10);
@@ -315,14 +329,14 @@ int dubfx_siren_text(int page, int k, char *out, int max)
 
 /* the siren, added to the music mono (n samples). Pitch: 100 Hz .. 2.3 kHz, rising while held (RISE semitones, over about
    half a second) and falling back over FALL; the LFO on the pitch and the amplitude; a low-pass; a drive */
-void dubfx_siren(float *m, uint32_t n, float *sx)
+static void siren_run(float *m, uint32_t n, float *sx)
 {
     uint32_t i;
     int gate = si_gate, wave = si_wave, lshape;
     float base, rise, tfall, lvl, lrate, ldepth, trem, atk, rel, cut, q, drive, ka, kr, kfall, krise, sf;
     if (!gate && si_amp < 0.0005f) {
         si_amp = 0.0f;
-        si_sw = 0.0f;
+        if (si_p[SIP_SEND][3] != 2) si_sw = 0.0f;           /* (resume keeps the pitch it reached) */
         if (sx) memset(sx, 0, n * sizeof *sx);
         return;
     }
@@ -351,7 +365,7 @@ void dubfx_siren(float *m, uint32_t n, float *sx)
             si_sw += (1.0f - si_sw) * krise;
         } else {
             si_amp += (0.0f - si_amp) * kr;
-            si_sw += (0.0f - si_sw) * kfall;
+            if (si_p[SIP_SEND][3] != 2) si_sw += (0.0f - si_sw) * kfall;   /* (resume: the pitch stays where it was) */
         }
         {
             float lp0 = si_lfo;
@@ -400,6 +414,112 @@ void dubfx_siren(float *m, uint32_t n, float *sx)
         m[i] += y;
         if (sx) sx[i] = y;
     }
+}
+
+
+/* ------------------------------------------------------------------------------------------------ the risers --- */
+/* A white-noise riser, one a press, 2 / 4 / 8 / 16 beats of the song's tempo (the keys C D E F of the top in the LFO mode), each its
+   own: C a short high-passed sweep; D a resonant band sweep with a random tremolo; E a band sweep gated by random steps that quicken
+   and fill; F a long band sweep that crescendos, its cutoff fluttering by random steps. RANDOM (0-100) scales what each press
+   draws by chance (the cutoff it starts from, the resonance, the gate's pattern, the flutter); LENGTH scales the beats, BRIGHT the
+   top of the sweep, LEVEL the volume. It ends with a short tail. */
+static uint8_t ri_on, ri_kind;
+static float ri_t, ri_len, ri_s[2], ri_f0, ri_f1, ri_q, ri_expo, ri_gate, ri_trate, ri_tdepth, ri_tph, ri_shv, ri_stepn, ri_prob;
+static uint32_t ri_rng = 99991u, ri_seq;
+static const uint8_t RI_BEATS[4] = {2, 4, 8, 16};
+static float ri_rnd(void)
+{
+    ri_rng = ri_rng * 1664525u + 1013904223u;
+    return (float)(ri_rng >> 8) * (1.0f / 16777216.0f);
+}
+int dubfx_riser_active(void) { return ri_on; }
+
+void dubfx_riser(int kind)
+{
+    float r = SU(SIP_RISER, 3), br = pow2((SU(SIP_RISER, 2) - 0.5f) * 2.0f), len = pow2((SU(SIP_RISER, 1) - 0.5f) * 2.0f);
+    if (kind < 0 || kind > 3) return;
+    ri_rng ^= (++ri_seq) * 2654435761u;
+    ri_kind = (uint8_t)kind;
+    ri_len = (float)RI_BEATS[kind] * 4.0f * s16_len * len;
+    ri_t = ri_tph = ri_stepn = ri_shv = ri_s[0] = ri_s[1] = 0.0f;
+    ri_gate = 1.0f;
+    ri_prob = 1.0f;
+    ri_trate = ri_tdepth = 0.0f;
+    switch (kind) {
+    case 0:  ri_f0 = 300.0f * pow2((ri_rnd() - 0.5f) * 1.2f * r); ri_f1 = 9000.0f * br; ri_q = 1.0f - 0.4f * r * ri_rnd(); ri_expo = 1.5f; break;
+    case 1:  ri_f0 = 250.0f * pow2((ri_rnd() - 0.5f) * 1.2f * r); ri_f1 = 6000.0f * br; ri_q = 0.35f + 0.2f * r * ri_rnd();
+             ri_expo = 1.2f; ri_trate = 4.0f + 8.0f * ri_rnd(); ri_tdepth = 0.35f + 0.4f * r; break;
+    case 2:  ri_f0 = 200.0f * pow2((ri_rnd() - 0.5f) * 1.2f * r); ri_f1 = 5000.0f * br; ri_q = 0.5f - 0.2f * r * ri_rnd();
+             ri_expo = 1.3f; break;
+    default: ri_f0 = 100.0f * pow2((ri_rnd() - 0.5f) * 1.2f * r); ri_f1 = 9000.0f * br; ri_q = 0.40f + 0.25f * r * ri_rnd();
+             ri_expo = 2.0f; break;
+    }
+    if (ri_f1 > 7000.0f) ri_f1 = 7000.0f;
+    ri_on = 1;
+}
+
+static void riser_run(float *m, uint32_t n, float *sx)
+{
+    uint32_t i;
+    float lvl = 0.8f * SU(SIP_RISER, 0), r = SU(SIP_RISER, 3), sf = 0.0f;
+    if (!ri_on) {
+        ri_amp = 0.0f;
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        float u = ri_t / ri_len, env, nz, y;
+        if (u > 1.0f) u = 1.0f;
+        if (((uint32_t)i & 31u) == 0u) {                     /* the sweep's cutoff, now and then */
+            float fc = ri_f0 * fm_expf(fm_powf(u > 0.0f ? u : 1e-6f, ri_expo * 0.55f) * fm_logf(ri_f1 / ri_f0));
+            if (ri_kind == 3) fc *= pow2((ri_shv - 0.5f) * 0.8f * r);   /* (the long one: its random flutter) */
+            sf = svf_f(fc);
+        } else if (sf == 0.0f)
+            sf = svf_f(ri_f0);
+        env = fm_powf(u > 0.0f ? u : 1e-6f, ri_expo);
+        if (ri_t < 220.0f) env *= ri_t / 220.0f;             /* (5 ms in) */
+        if (ri_t > ri_len) {                                 /* the tail: 120 ms */
+            float tl = 1.0f - (ri_t - ri_len) / (0.12f * SR);
+            if (tl <= 0.0f) {
+                ri_on = 0;
+                ri_amp = 0.0f;
+                return;
+            }
+            env = tl;
+        }
+        /* the random gate (E: steps that quicken and fill; F: flutter's steps) and the tremolo (D) */
+        if (ri_kind == 2 || ri_kind == 3) {
+            float per = 4.0f * s16_len / (ri_kind == 2 ? 2.0f + 14.0f * u * u : 1.0f + 7.0f * u);
+            ri_stepn += 1.0f;
+            if (ri_stepn >= per) {
+                float dens = ri_kind == 2 ? 0.5f + 0.5f * u : 1.0f;
+                ri_stepn = 0.0f;
+                ri_shv = ri_rnd();
+                ri_prob = ri_kind == 2 ? (ri_rnd() < 1.0f - r * (1.0f - dens) ? 1.0f : 0.0f) : 1.0f;
+            }
+            ri_gate += (ri_prob - ri_gate) * 0.012f;
+        } else
+            ri_gate = 1.0f;
+        if (ri_kind == 1) {
+            ri_tph += ri_trate / SR;
+            ri_tph -= (float)(int)ri_tph;
+            env *= 1.0f - ri_tdepth * (0.5f - 0.5f * fm_sinf(FM_TWO_PI * ri_tph));
+        }
+        ri_rng = ri_rng * 1664525u + 1013904223u;
+        nz = (float)(int32_t)ri_rng * (1.0f / 2147483648.0f);
+        y = svf_step(ri_s, nz, sf, ri_q, ri_kind == 0);      /* C: the high output; the others the band: ri_s[1] */
+        if (ri_kind != 0) y = ri_s[1] * ri_q;
+        y = fm_clampf(y * env * ri_gate * lvl * 2.0f, -1.0f, 1.0f);
+        m[i] += y;
+        if (sx) sx[i] += y;
+        ri_amp = env * ri_gate;
+        ri_t += 1.0f;
+    }
+}
+
+void dubfx_siren(float *m, uint32_t n, float *sx)
+{
+    siren_run(m, n, sx);
+    riser_run(m, n, sx);
 }
 
 /* ----------------------------------------------------------------------------------------------- the sends --- */
@@ -477,8 +597,8 @@ void dubfx_wet(dubfx_wet_t *w)
     fb = dl ? 1.1f * (float)dl_p[1] / 100.0f : pfb;
     if (th > 0.001f) fb = fm_maxf(fb, lerp(0.35f, 0.20f + 0.75f * U(DFX_THROW, 1), th));
     if (tm > 0.001f) fb = fm_maxf(fb, lerp(0.35f, 0.30f + 0.60f * U(DFX_TIME, 2), tm));
-    sdl = si_amp * 0.6f * SU(SIP_SEND, 0);          /* the siren's sends: its sound leans on the delay and the reverb */
-    srv = si_amp * 0.5f * SU(SIP_SEND, 1);
+    sdl = (si_amp + ri_amp) * 0.6f * SU(SIP_SEND, 0);   /* the siren's and the risers' sends: they lean on the delay and the reverb */
+    srv = (si_amp + ri_amp) * 0.5f * SU(SIP_SEND, 1);
     if (sdl > 0.002f) fb = fm_maxf(fb, 0.35f + 0.40f * SU(SIP_SEND, 0));
     w->dl_fb = (dl || th > 0.001f || tm > 0.001f || sdl > 0.002f || pd_p[PD_DELAY][1] != 50) ? fb : -1.0f;
     if (dl) {

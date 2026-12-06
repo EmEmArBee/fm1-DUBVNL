@@ -170,7 +170,28 @@ turn K3 -8
 turn SELECT 1
 turn K1 6
 wait 300
+turn K4 1
+turn K4 1
+key 13 down
+wait 600
+key 13 up
+wait 300
+key 13 down
+wait 600
+key 13 up
+wait 200
 shot dub-siren-page4.png
+turn SELECT 1
+turn K1 4
+turn K4 6
+wait 200
+shot dub-siren-riser.png
+key 19 down
+key 19 up
+wait 1800
+key 21 down
+key 21 up
+wait 3200
 tap LFO
 wait 300
 # the REC mode (REC held 0.6 s; a tap is VNL-1's Saved list): the pedalboard; a pedal's key switches it, SELECT moves, the DUB pedals' knobs

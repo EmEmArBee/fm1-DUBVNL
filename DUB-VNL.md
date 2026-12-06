@@ -61,10 +61,19 @@ and falls when it is let go. SELECT turns four pages, K1-K4 their values:
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| OSC | pitch | rise | fall | level |
+| OSC | pitch (50) | rise (0) | fall (0) | level (4) |
 | LFO | rate | depth | shape: the key's own waveform by default (a sine wave with a sine LFO, a square with a square...), or one chosen, one a click | tremolo |
 | ENV / FILTER | attack | release | cutoff | resonance |
-| SEND | delay | reverb | drive | |
+| SEND | delay | reverb | drive | start: from zero, as it fell (the default), resume |
+| RISER | level | length (x0.5 to x2) | bright | random |
+
+START (SEND page, K4): FROM ZERO every press starts from the base pitch; AS IT FELL continues from wherever the fall had got to; RESUME
+keeps the pitch it reached when you let go and the LFO's phase, and goes on from there on the next press.
+
+The top C, D, E and F keys in the LFO mode play white-noise risers, one a press, tied to the song's tempo: C 2 beats (a short
+high-passed sweep), D 4 beats (a resonant band sweep with a random tremolo), E 8 beats (a band sweep gated by random steps that
+quicken and fill), F 16 beats (a long crescendo whose cutoff flutters by random steps). Each press draws its own random start and
+pattern (RANDOM scales it); LENGTH scales the beats, BRIGHT the top of the sweep.
 
 The siren joins the music before the lo-fi chain's wet step, so the DUB delay and reverb (and its own sends) catch it. Its level starts at 4
 (turn it up on the OSC page or in the FX page's SIREN). It plays with the song stopped too. In the FX
