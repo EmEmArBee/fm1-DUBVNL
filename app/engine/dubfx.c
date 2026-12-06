@@ -272,7 +272,7 @@ static const char *const SI_LAB[SIP_N][4] = {{"PITCH", "RISE", "FALL", "LEVEL"},
                                              {"ATTACK", "RELEASE", "CUTOFF", "RESONANCE"},
                                              {"DELAY", "REVERB", "DRIVE", "START"},   /* (START: 0 from zero, 1 as it fell, 2 resume) */
                                              {"LEVEL", "LENGTH", "BRIGHT", "RANDOM"}};
-static volatile int16_t si_p[SIP_N][4] = {{50, 0, 0, 4}, {30, 25, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 1}, {25, 50, 50, 50}};
+static volatile int16_t si_p[SIP_N][4] = {{50, 0, 0, 4}, {30, 25, 0, 0}, {0, 40, 80, 20}, {50, 30, 0, 1}, {6, 50, 50, 50}};
 static volatile uint8_t si_gate, si_wave;
 static float si_amp, si_sw, si_ph, si_lfo, si_lp[2], si_nz, si_sh;   /* si_sh: the noise LFO's held value */
 static float ri_amp;                                                 /* the riser's level now (below) */
@@ -613,16 +613,16 @@ void dubfx_wet(dubfx_wet_t *w)
     }
     w->dl_ret = pd_p[PD_DELAY][0] == 50 ? 1.0f : 0.02f * (float)pd_p[PD_DELAY][0];
     w->ch_depth = pd_p[PD_CHORUS][0] == 50 ? 1.0f : 0.02f * (float)pd_p[PD_CHORUS][0];
-    w->dl_send = (dl ? 0.30f * (float)dl_p[3] / 100.0f : 0.0f) + th * (0.12f + 0.50f * U(DFX_THROW, 0)) +
+    w->dl_send = (dl ? 0.45f * (float)dl_p[3] / 100.0f : 0.0f) + th * (0.12f + 0.50f * U(DFX_THROW, 0)) +
                  tm * 0.45f * U(DFX_TIME, 1) + sdl;
-    w->dl_send_mul = dl ? 1.0f + 2.0f * (float)dl_p[3] / 100.0f : 1.0f;
+    w->dl_send_mul = dl ? 0.0f : 1.0f;     /* the DUB delay on: the delay is the DUB's, fed by the DUB sends, not the parts' own sends into the chain */
     /* the DUB reverb and the effects that lean on it */
     if (rv) {
         krt = 0.40f + 0.52f * (float)rv_p[0] / 100.0f;
         klp = 0.95f - 0.70f * (float)rv_p[1] / 100.0f;
         out = 0.4f + 2.0f * (float)rv_p[3] / 100.0f;
     }
-    send = rv ? 0.25f * (float)rv_p[2] / 100.0f : 0.0f;
+    send = rv ? 0.35f * (float)rv_p[2] / 100.0f : 0.0f;
     send += th * 0.30f * U(DFX_THROW, 3) + srv;
     send += rvA * (0.04f + 0.30f * U(DFX_REVERB, 0));
     krt = lerp(krt, fm_maxf(krt, 0.55f + 0.40f * U(DFX_REVERB, 1)), rvA);
@@ -649,7 +649,7 @@ void dubfx_wet(dubfx_wet_t *w)
     w->rv_krt = krt;
     w->rv_klp = klp;
     w->rv_send = send;
-    w->rv_send_mul = 1.0f;
+    w->rv_send_mul = rv ? 0.0f : 1.0f;     /* (the DUB reverb on: the plate is the DUB's the same way) */
     w->rv_out = out;
 }
 

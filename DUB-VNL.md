@@ -65,7 +65,7 @@ and falls when it is let go. SELECT turns four pages, K1-K4 their values:
 | LFO | rate | depth | shape: the key's own waveform by default (a sine wave with a sine LFO, a square with a square...), or one chosen, one a click | tremolo |
 | ENV / FILTER | attack | release | cutoff | resonance |
 | SEND | delay | reverb | drive | start: from zero, as it fell (the default), resume |
-| RISER | level | length (x0.5 to x2) | bright | random |
+| RISER | level (6) | length (x0.5 to x2) | bright | random |
 
 START (SEND page, K4): FROM ZERO every press starts from the base pitch; AS IT FELL continues from wherever the fall had got to; RESUME
 keeps the pitch it reached when you let go and the LFO's phase, and goes on from there on the next press.
@@ -89,8 +89,14 @@ tail ring on (a delay with its feedback high sings until you switch it off). Swi
 ENV opens the mixer; SELECT to its second page (pad, texture) and once more opens the SENDS screen (SELECT back from the first part
 returns). SELECT picks the part (drums, bass, keys, lead, pad): K1 is its send into VNL-1's own chain (chorus, delay, plate; 100 % is
 what it always had; the bass had none, so its value is how much of the keys' it gets, 0 at the start), K2 its send into the DUB delay
-and reverb (100 % is the DUB's send as set on the delay and reverb). With a send moved the mix keeps the parts' buses apart, as it
-does when a part is soloed or its level changed; at the defaults the audio is bit for bit VNL-1's.
+and reverb (100 % is the DUB's send as set on the delay and reverb).
+
+The DUB delay and reverb are VNL-1's own delay line and plate with their controls opened, not units of their own (the FM-1's memory
+has no room for a second reverb), so the two sends meet at them. The rule: a DUB switched on takes its unit over. With the DUB delay on,
+the delay is fed only by the DUB sends (K2) and K1 reaches the chorus and the plate; with the DUB reverb on, the plate is fed only by the
+DUB sends and K1 reaches the chorus and the delay; with both on, K1 reaches the chorus alone. With both off, K1 reaches all three and K2
+does nothing. With a send moved the mix keeps the parts' buses apart, as it does when a part is soloed or its level changed; at the
+defaults the audio is bit for bit VNL-1's.
 
 ### The pedalboard (REC held)
 

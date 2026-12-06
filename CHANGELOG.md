@@ -25,6 +25,8 @@ A fork with an FX section after GIO-1, a DUB delay and a DUB reverb (DUB-VNL.md)
   page and four white-noise risers (top C D E F, 2, 4, 8, 16 beats of the tempo, random in character).
 - The DUB delay's and reverb's hold on K1-K4 leaves the screens whose knobs are their own (a part's edit pages, the mixer's levels,
   the settings): EDIT's knobs work with a DUB on.
+- The risers start at level 6. A DUB delay or reverb switched on takes its unit over: fed only by the DUB sends (the parts' own sends
+  into it are cut), so a part's FX send and DUB send are distinct while a DUB is on.
 - With nothing held and both DUBs off, the audio is bit for bit VNL-1's.
 
 ## 0.9.2 (2026-11-14)
